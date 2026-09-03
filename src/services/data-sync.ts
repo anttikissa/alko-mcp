@@ -3,9 +3,10 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
-import { parseAlkoExcel, validateProducts } from '../utils/excel-parser.js';
+import { validateProducts } from '../utils/excel-parser.js';
 import { getFirestoreService } from './firestore.js';
 import { getAlkoScraper } from './scraper.js';
+import { fetchAllProducts } from './alko-api.js';
 import type { SeedData, SeedProduct, SeedStore } from '../types/index.js';
 import type { Product, Store } from '../types/index.js';
 import { Timestamp } from '@google-cloud/firestore';
@@ -84,17 +85,13 @@ export class DataSyncService {
     productsUpdated: number;
     errors: string[];
   }> {
-    const syncLogId = await this.firestore.createSyncLog('product_sync', config.alkoPriceListUrl);
+    const syncLogId = await this.firestore.createSyncLog('product_sync', config.alkoProductApiUrl);
     const errors: string[] = [];
 
     try {
-      // Download the Excel file
-      const buffer = await this.downloadPriceList();
-
-      // Parse the Excel file
-      logger.info('Parsing Excel file');
-      const products = parseAlkoExcel(buffer);
-      logger.info(`Parsed ${products.length} products`);
+      // Fetch the catalog from Alko's product search API
+      const products = await fetchAllProducts();
+      logger.info(`Fetched ${products.length} products`);
 
       // Validate products
       const { valid, invalid } = validateProducts(products);
