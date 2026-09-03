@@ -14,10 +14,10 @@ export interface StoreAvailability {
   storeId: string;
   storeName: string;
   storeLink: string;
-  quantity: number;        // Stock amount
+  quantity: number | null; // Stock amount, null when only presence is known
   status: AvailabilityStatus;
-  lastUpdated: string;     // From Alko - "17.11."
-  checkedAt: Timestamp;    // When we scraped it
+  lastUpdated: string | null;  // From Alko - "17.11."
+  checkedAt: Timestamp;    // When we looked it up
 }
 
 /**
@@ -27,6 +27,8 @@ export interface AvailabilityResult {
   productId: string;
   productName: string;
   stores: StoreAvailability[];
+  onlineAvailability: boolean; // Orderable from the webshop
+  webshopStock: number | null; // Bottles in webshop stock, when reported
   checkedAt: Date;
   fromCache: boolean;
 }

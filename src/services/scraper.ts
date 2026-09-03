@@ -1,10 +1,7 @@
 import { chromium, Browser, BrowserContext, Page } from 'playwright';
-import { LRUCache } from 'lru-cache';
-import { Timestamp } from '@google-cloud/firestore';
 import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
 import { RateLimiter, ExponentialBackoff } from '../utils/rate-limiter.js';
-import type { StoreAvailability, AvailabilityResult } from '../types/index.js';
 
 /**
  * Enriched product data scraped from product page
@@ -19,59 +16,11 @@ export interface EnrichedProductData {
   smokiness: number | null;
   smokinessLabel: string | null;
 }
-import { getFirestoreService } from './firestore.js';
 
 /**
- * Response item from Alko's availability API:
- * GET /api/product-api/availability/{productId}
- */
-export interface AvailabilityApiResponse {
-  id: string;           // Store ID (e.g., "2224")
-  count: number;        // Exact stock quantity
-  storeName: string;    // Store name (e.g., "Mynämäki")
-  outletType: string;   // "1" = store
-  address: string;      // Street address
-  latitude: number;
-  longitude: number;
-  openHours: Array<{ hours: string; date: string }>;
-  city: string;
-  postalCode: string;
-  open: boolean;        // Whether store is currently open
-}
-
-/**
- * Parse the availability API response into StoreAvailability entities.
- * Exported for testing.
- */
-export function parseAvailabilityApiResponse(
-  productId: string,
-  apiData: AvailabilityApiResponse[]
-): StoreAvailability[] {
-  if (!Array.isArray(apiData)) {
-    return [];
-  }
-
-  return apiData
-    .filter((item) => item.count > 0)
-    .map((item) => {
-      const quantity = item.count;
-      return {
-        id: `${productId}_${item.id}`,
-        productId,
-        storeId: item.id,
-        storeName: item.storeName,
-        storeLink: `/fi/myymalat-palvelut/${item.id}`,
-        quantity,
-        status: (quantity > 5 ? 'in_stock' : quantity > 0 ? 'low_stock' : 'out_of_stock') as StoreAvailability['status'],
-        lastUpdated: '',
-        checkedAt: Timestamp.now(),
-      };
-    });
-}
-
-/**
- * Alko website scraper for store availability
- * Uses Playwright to bypass Incapsula bot protection
+ * Alko website scraper for the product-page details the search API does not
+ * expose (taste profile, usage tips, certificates) and for food-symbol search.
+ * Uses Playwright to bypass Incapsula bot protection.
  */
 export class AlkoScraper {
   private browser: Browser | null = null;
@@ -80,16 +29,10 @@ export class AlkoScraper {
   private sessionEstablished = false;
   private rateLimiter: RateLimiter;
   private backoff: ExponentialBackoff;
-  private cache: LRUCache<string, AvailabilityResult>;
-  private firestore = getFirestoreService();
 
   constructor() {
     this.rateLimiter = new RateLimiter(config.scrapeRateLimitMs);
     this.backoff = new ExponentialBackoff();
-    this.cache = new LRUCache<string, AvailabilityResult>({
-      max: 1000,
-      ttl: config.scrapeCacheTtlMs,
-    });
   }
 
   /**
@@ -195,111 +138,6 @@ export class AlkoScraper {
       logger.error('Failed to establish session', { error });
       throw error;
     }
-  }
-
-  /**
-   * Get store availability for a product using Alko's availability API.
-   * The new alko.fi site exposes /api/product-api/availability/{productId}
-   * which returns JSON with store-level stock data.
-   */
-  async getProductAvailability(
-    productId: string,
-    productName?: string
-  ): Promise<AvailabilityResult> {
-    // Check cache first
-    const cached = this.cache.get(productId);
-    if (cached) {
-      logger.debug(`Cache hit for product ${productId}`);
-      return { ...cached, fromCache: true };
-    }
-
-    // Ensure we have a session
-    if (!this.sessionEstablished) {
-      await this.init();
-      await this.establishSession();
-    }
-
-    // Apply rate limiting
-    await this.rateLimiter.throttleWithJitter();
-
-    logger.info(`Fetching availability for product ${productId} via API`);
-
-    try {
-      // Call the availability API from the browser context (uses session cookies)
-      const apiData: AvailabilityApiResponse[] = await this.page!.evaluate(`
-        (async () => {
-          const resp = await fetch('/api/product-api/availability/${productId}');
-          if (!resp.ok) throw new Error('API returned ' + resp.status);
-          return resp.json();
-        })()
-      `);
-
-      // Convert API response to StoreAvailability entities
-      const stores: StoreAvailability[] = parseAvailabilityApiResponse(productId, apiData);
-
-      const result: AvailabilityResult = {
-        productId,
-        productName: productName || productId,
-        stores,
-        checkedAt: new Date(),
-        fromCache: false,
-      };
-
-      // Cache the result
-      this.cache.set(productId, result);
-
-      // Save to Firestore
-      if (stores.length > 0) {
-        await this.firestore.upsertAvailability(stores);
-      }
-
-      this.backoff.reset();
-      logger.info(`Found availability in ${stores.length} stores for product ${productId}`);
-
-      return result;
-    } catch (error) {
-      logger.error(`Failed to fetch availability for product ${productId}`, { error });
-
-      // Apply exponential backoff
-      await this.backoff.wait();
-
-      // Reset session on persistent errors
-      if (this.backoff['attempt'] > 3) {
-        this.sessionEstablished = false;
-      }
-
-      throw error;
-    }
-  }
-
-  /**
-   * Get availability from cache or Firestore (without scraping)
-   */
-  async getCachedAvailability(productId: string): Promise<AvailabilityResult | null> {
-    // Check memory cache
-    const cached = this.cache.get(productId);
-    if (cached) {
-      return { ...cached, fromCache: true };
-    }
-
-    // Check Firestore
-    const stores = await this.firestore.getAvailability(productId);
-    if (stores.length > 0) {
-      const result: AvailabilityResult = {
-        productId,
-        productName: productId,
-        stores,
-        checkedAt: stores[0].checkedAt.toDate(),
-        fromCache: true,
-      };
-
-      // Populate memory cache
-      this.cache.set(productId, result);
-
-      return result;
-    }
-
-    return null;
   }
 
   /**

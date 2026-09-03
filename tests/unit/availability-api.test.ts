@@ -1,43 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import type { AvailabilityApiResponse } from '../../src/services/scraper.js';
-
-/**
- * Replicates parseAvailabilityApiResponse from scraper.ts for unit testing
- * without importing Firestore dependencies.
- */
-function parseAvailabilityApiResponse(
-  productId: string,
-  apiData: AvailabilityApiResponse[]
-): Array<{
-  id: string;
-  productId: string;
-  storeId: string;
-  storeName: string;
-  storeLink: string;
-  quantity: number;
-  status: 'in_stock' | 'low_stock' | 'out_of_stock';
-  lastUpdated: string;
-}> {
-  if (!Array.isArray(apiData)) {
-    return [];
-  }
-
-  return apiData
-    .filter((item) => item.count > 0)
-    .map((item) => {
-      const quantity = item.count;
-      return {
-        id: `${productId}_${item.id}`,
-        productId,
-        storeId: item.id,
-        storeName: item.storeName,
-        storeLink: `/fi/myymalat-palvelut/${item.id}`,
-        quantity,
-        status: (quantity > 5 ? 'in_stock' : quantity > 0 ? 'low_stock' : 'out_of_stock') as 'in_stock' | 'low_stock' | 'out_of_stock',
-        lastUpdated: '',
-      };
-    });
-}
+import {
+  parseAvailabilityApiResponse,
+  type AvailabilityApiResponse,
+} from '../../src/services/alko-api.js';
 
 // Realistic test data based on actual API responses from alko.fi
 const sampleApiResponse: AvailabilityApiResponse[] = [
@@ -306,11 +271,11 @@ describe('Availability API Response Parsing', () => {
 });
 
 describe('Availability API Response - Data Integrity', () => {
-  it('should set lastUpdated to empty string (API does not provide this)', () => {
+  it('should leave lastUpdated null (API does not provide this)', () => {
     const result = parseAvailabilityApiResponse('004246', sampleApiResponse);
 
     result.forEach((store) => {
-      expect(store.lastUpdated).toBe('');
+      expect(store.lastUpdated).toBeNull();
     });
   });
 

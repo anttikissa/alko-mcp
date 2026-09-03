@@ -204,6 +204,8 @@ export interface ProductSearchFilters {
   isVegan?: boolean;
   minSmokiness?: SmokinessLevel;
   maxSmokiness?: SmokinessLevel;
+  /** Restrict results to these product ids, e.g. the ones a store stocks. */
+  productIds?: Set<string>;
 }
 
 /**

@@ -1,7 +1,7 @@
 import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
 import { Timestamp } from '@google-cloud/firestore';
-import type { Product, Store } from '../types/index.js';
+import type { Product, Store, StoreAvailability } from '../types/index.js';
 
 /**
  * Alko.fi product search API.
@@ -43,6 +43,10 @@ interface AlkoApiProduct {
   tasteStyles?: string[];
   foodSymbolId?: string[];
   imageUrl?: string;
+  /** Ids of the stores that currently stock the product. */
+  storeId?: string[];
+  onlineAvailability?: boolean;
+  webshopStock?: number;
 }
 
 /**
@@ -157,7 +161,16 @@ function toProduct(raw: AlkoApiProduct): Product {
   };
 }
 
-async function fetchPage(skip: number, top: number): Promise<{ products: Product[]; total: number }> {
+/** A filter clause the search API understands. */
+interface ApiFilter {
+  field: string;
+  value: string[];
+  method: 'eq';
+}
+
+async function search(
+  body: Record<string, unknown>
+): Promise<{ rows: AlkoApiProduct[]; total: number }> {
   const response = await fetch(config.alkoProductApiUrl, {
     method: 'POST',
     headers: {
@@ -165,7 +178,7 @@ async function fetchPage(skip: number, top: number): Promise<{ products: Product
       'User-Agent': BROWSER_USER_AGENT,
       Accept: 'application/json',
     },
-    body: JSON.stringify({ top, skip, search: '*', seed: PAGE_SEED, includeFacets: false }),
+    body: JSON.stringify({ search: '*', includeFacets: false, ...body }),
   });
 
   if (!response.ok) {
@@ -177,13 +190,19 @@ async function fetchPage(skip: number, top: number): Promise<{ products: Product
     throw new Error(`Alko API returned ${contentType} instead of JSON - the endpoint may have moved`);
   }
 
-  const body = (await response.json()) as { '@odata.count'?: number; value?: AlkoApiProduct[] };
-  const rows = body.value ?? [];
+  const payload = (await response.json()) as { '@odata.count'?: number; value?: AlkoApiProduct[] };
+  const rows = payload.value ?? [];
 
-  return {
-    products: rows.map(toProduct),
-    total: body['@odata.count'] ?? rows.length,
-  };
+  return { rows, total: payload['@odata.count'] ?? rows.length };
+}
+
+async function fetchPage(
+  skip: number,
+  top: number,
+  filters?: ApiFilter[]
+): Promise<{ products: Product[]; total: number }> {
+  const { rows, total } = await search({ top, skip, seed: PAGE_SEED, ...(filters ? { filters } : {}) });
+  return { products: rows.map(toProduct), total };
 }
 
 /**
@@ -313,4 +332,165 @@ export async function fetchAllStores(): Promise<Store[]> {
   logger.info(`Fetched ${rows.length} outlets`);
 
   return rows.map(toStore);
+}
+
+/** What the search API knows about where a product can be had. */
+export interface ProductStock {
+  /**
+   * Ids of the stores stocking it. A few ids in here are not physical outlets
+   * - they are Alko's own web stock - and simply do not resolve against the
+   * store directory.
+   */
+  storeIds: string[];
+  onlineAvailability: boolean;
+  webshopStock: number | null;
+}
+
+/**
+ * Look up where a single product is stocked.
+ *
+ * Every product record carries the ids of the stores holding it, so this is
+ * one request with no browser - where the old path drove Playwright through
+ * the product page. What is lost is the quantity band the page showed
+ * ("6-10"); the API reports presence only.
+ */
+export async function fetchProductStock(productId: string): Promise<ProductStock | null> {
+  const { rows } = await search({
+    top: 1,
+    skip: 0,
+    filters: [{ field: 'id', value: [productId], method: 'eq' }],
+  });
+
+  const row = rows[0];
+  if (!row) {
+    logger.warn(`Alko API has no product ${productId}`);
+    return null;
+  }
+
+  return {
+    storeIds: row.storeId ?? [],
+    onlineAvailability: row.onlineAvailability ?? false,
+    webshopStock: typeof row.webshopStock === 'number' ? row.webshopStock : null,
+  };
+}
+
+/**
+ * Ids of every product a given store currently stocks.
+ *
+ * A large store carries a few thousand products, so this pages like the full
+ * catalog fetch does, with the same fixed seed.
+ */
+export async function fetchStoreProductIds(storeId: string): Promise<Set<string>> {
+  const filters: ApiFilter[] = [{ field: 'storeId', value: [storeId], method: 'eq' }];
+  const ids = new Set<string>();
+  let skip = 0;
+
+  for (;;) {
+    const { rows, total } = await search({ top: PAGE_SIZE, skip, seed: PAGE_SEED, filters });
+    if (rows.length === 0) break;
+
+    for (const row of rows) ids.add(String(row.id));
+    skip += rows.length;
+
+    if (skip >= total) {
+      if (ids.size < total) {
+        logger.warn(`Store ${storeId} reports ${total} products but only ${ids.size} were unique`);
+      }
+      break;
+    }
+  }
+
+  logger.info(`Store ${storeId} stocks ${ids.size} products`);
+  return ids;
+}
+
+/**
+ * One outlet's stock for a product, from
+ * GET /api/product-api/availability/{productId}.
+ */
+export interface AvailabilityApiResponse {
+  id: string;           // Store ID (e.g., "2224")
+  count: number;        // Exact stock quantity
+  storeName: string;    // Store name (e.g., "Mynämäki")
+  outletType: string;   // "1" = store, "2" = pickup point
+  address: string;      // Street address
+  latitude: number;
+  longitude: number;
+  openHours: Array<{ hours: string; date: string }>;
+  city: string;         // Reported in upper case ("HELSINKI")
+  postalCode: string;
+  open: boolean;        // Whether the store is open right now
+}
+
+/**
+ * Parse the availability API response into StoreAvailability entities.
+ * Exported for testing.
+ */
+export function parseAvailabilityApiResponse(
+  productId: string,
+  apiData: AvailabilityApiResponse[]
+): StoreAvailability[] {
+  if (!Array.isArray(apiData)) {
+    return [];
+  }
+
+  const checkedAt = Timestamp.now();
+
+  return apiData
+    .filter((item) => item.count > 0)
+    .map((item) => {
+      const quantity = item.count;
+      return {
+        id: `${productId}_${item.id}`,
+        productId,
+        storeId: item.id,
+        storeName: item.storeName,
+        storeLink: `/fi/myymalat-palvelut/${item.id}`,
+        quantity,
+        status: (quantity > 5 ? 'in_stock' : 'low_stock') as StoreAvailability['status'],
+        // The product page used to show a "last counted" date; the API has no
+        // equivalent field.
+        lastUpdated: null,
+        checkedAt,
+      };
+    });
+}
+
+/**
+ * Exact per-store stock for one product.
+ *
+ * Alko's own availability endpoint answers this directly, with bottle counts
+ * the search API's storeId array cannot give. It needs no browser - only a
+ * browser-shaped User-Agent, like every other alko.fi API.
+ */
+export async function fetchProductAvailability(
+  productId: string,
+  city?: string
+): Promise<StoreAvailability[]> {
+  const url = `${config.alkoAvailabilityApiUrl}/${encodeURIComponent(productId)}`;
+
+  const response = await fetch(url, {
+    headers: { 'User-Agent': BROWSER_USER_AGENT, Accept: 'application/json' },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Alko availability API returned ${response.status} ${response.statusText}`);
+  }
+
+  // Alko serves its 404 page with HTTP 200, so the status alone proves nothing.
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      `Alko availability API returned ${contentType} instead of JSON - the endpoint may have moved`
+    );
+  }
+
+  const rows = (await response.json()) as AvailabilityApiResponse[];
+  const wanted = city
+    ? (Array.isArray(rows) ? rows : []).filter(
+        (row) => (row.city || '').toLowerCase() === city.toLowerCase()
+      )
+    : rows;
+
+  return parseAvailabilityApiResponse(productId, wanted);
 }

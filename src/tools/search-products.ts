@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getFirestoreService } from '../services/firestore.js';
 import { getCacheService } from '../services/cache.js';
 import { ensureData } from '../services/data-sync.js';
+import { fetchStoreProductIds } from '../services/alko-api.js';
 import { logger } from '../utils/logger.js';
 import type { ProductSearchFilters, ProductSearchOptions } from '../types/index.js';
 
@@ -24,6 +25,10 @@ export const searchProductsSchema = z.object({
   specialGroup: z.string().optional().describe('Special group (e.g., "Luomu", "Vegaaneille soveltuva tuote")'),
   beerType: z.string().optional().describe('Beer type for beer products (e.g., "ipa", "lager", "stout & porter")'),
   isNew: z.boolean().optional().describe('Filter for new products only'),
+  storeId: z
+    .string()
+    .optional()
+    .describe('Only return products currently stocked by this store (e.g., "2107" for Alko Helsinki Kallio)'),
   isOrganic: z.boolean().optional().describe('Filter for organic products only'),
   isVegan: z.boolean().optional().describe('Filter for vegan-suitable products only'),
   minSmokiness: z.number().min(0).max(4).optional().describe('Minimum smokiness level (0-4, for whiskeys: 0=ei savuinen, 4=voimakkaan savuinen)'),
@@ -85,8 +90,15 @@ export async function searchProducts(input: SearchProductsInput) {
     offset: input.offset,
   };
 
-  // Check cache first
-  const cacheKey = { ...filters, ...options };
+  // Restricting to one store's stock needs the live catalog: Firestore holds
+  // the product data, but which store has what changes daily.
+  if (input.storeId) {
+    filters.productIds = await fetchStoreProductIds(input.storeId);
+  }
+
+  // Check cache first. Set values do not survive the cache key's JSON encoding,
+  // so the store id itself stands in for the id set.
+  const cacheKey = { ...filters, productIds: input.storeId, ...options };
   const cached = cache.getSearchResults(cacheKey);
   if (cached) {
     logger.debug('Cache hit for search');

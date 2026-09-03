@@ -7,7 +7,6 @@ import type {
   ProductSearchOptions,
   ProductSearchResult,
   Store,
-  StoreAvailability,
   StoredVivinoRating,
   SyncLog,
 } from '../types/index.js';
@@ -110,7 +109,9 @@ export class FirestoreService {
     // If doing a text search, we need to scan all documents
     // Firestore doesn't support full-text search, so we fetch all and filter client-side
     // With ~12,000 products, this is acceptable; for larger catalogs consider Algolia/Elasticsearch
-    const fetchLimit = filters.query ? 15000 : limit + 1;
+    // An id filter is applied client-side too, so the whole catalog has to be
+    // in hand before paginating - the same as for a text search.
+    const fetchLimit = filters.query || filters.productIds ? 15000 : limit + 1;
 
     let query = this.db.collection('products').limit(fetchLimit);
 
@@ -152,6 +153,12 @@ export class FirestoreService {
     // Execute query
     const snapshot = await query.get();
     let products = snapshot.docs.map((doc) => doc.data() as Product);
+
+    // Restrict to a known set of ids (a store's stock, say) before anything else
+    if (filters.productIds) {
+      const allowed = filters.productIds;
+      products = products.filter((p) => allowed.has(p.id));
+    }
 
     // Text search filter with relevance scoring
     // Splits query into words and checks if ALL words match in ANY searchable field
@@ -338,45 +345,6 @@ export class FirestoreService {
       ...store,
       updatedAt: Timestamp.now(),
     });
-  }
-
-  // ============== Availability ==============
-
-  /**
-   * Get availability for a product
-   */
-  async getAvailability(productId: string, city?: string): Promise<StoreAvailability[]> {
-    const query = this.db.collection('availability').where('productId', '==', productId);
-    if (city) {
-      // Would need to join with stores collection or denormalize city
-      // For now, fetch all and filter client-side
-    }
-    const snapshot = await query.get();
-    return snapshot.docs.map((doc) => doc.data() as StoreAvailability);
-  }
-
-  /**
-   * Upsert availability records
-   */
-  async upsertAvailability(records: StoreAvailability[]): Promise<void> {
-    const BATCH_SIZE = 500;
-
-    for (let i = 0; i < records.length; i += BATCH_SIZE) {
-      const batch = this.db.batch();
-      const chunk = records.slice(i, i + BATCH_SIZE);
-
-      for (const record of chunk) {
-        const id = `${record.productId}_${record.storeId}`;
-        const ref = this.db.collection('availability').doc(id);
-        batch.set(ref, {
-          ...record,
-          id,
-          checkedAt: Timestamp.now(),
-        });
-      }
-
-      await batch.commit();
-    }
   }
 
   // ============== Sync Logs ==============

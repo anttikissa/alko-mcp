@@ -65,7 +65,7 @@ function createMcpServer(): McpServer {
     {
       title: 'Search Alko Products',
       description:
-        'Search Finnish Alko alcohol catalog (~12,000 products). Filter by name, type, country, price, alcohol%. Returns: id, name, price, type, country, alcohol%, producer.',
+        'Search Finnish Alko alcohol catalog (~11,000 products). Filter by name, type, country, price, alcohol%. Pass storeId to see only what one store currently stocks. Returns: id, name, price, type, country, alcohol%.',
       inputSchema: searchProductsSchema.shape,
       annotations: {
         readOnlyHint: true,
@@ -111,7 +111,7 @@ function createMcpServer(): McpServer {
     {
       title: 'Check Product Stock',
       description:
-        'Check real-time product availability at Alko stores. Returns store names with stock quantities. Filter by city. Scrapes alko.fi for live data.',
+        'Check which Alko stores currently stock a product, plus webshop availability. Filter by city. Live data, no browser.',
       inputSchema: getAvailabilitySchema.shape,
       annotations: {
         readOnlyHint: true,

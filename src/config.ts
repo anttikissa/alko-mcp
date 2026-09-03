@@ -19,6 +19,8 @@ export const config: AppConfig = {
     'https://www.alko.fi/INTERSHOP/static/WFS/Alko-OnlineShop-Site/-/Alko-OnlineShop/fi_FI/Alkon%20Hinnasto%20Tekstitiedostona/alkon-hinnasto-tekstitiedostona.xlsx',
   alkoProductApiUrl: process.env.ALKO_PRODUCT_API_URL || 'https://www.alko.fi/api/search/product?lang=fi',
   alkoStoresApiUrl: process.env.ALKO_STORES_API_URL || 'https://www.alko.fi/api/stores',
+  alkoAvailabilityApiUrl:
+    process.env.ALKO_AVAILABILITY_API_URL || 'https://www.alko.fi/api/product-api/availability',
   scrapeRateLimitMs: parseInt(process.env.SCRAPE_RATE_LIMIT_MS || '2000', 10),
   scrapeCacheTtlMs: parseInt(process.env.SCRAPE_CACHE_TTL_MS || '3600000', 10),
   syncCronSchedule: process.env.SYNC_CRON_SCHEDULE || '0 2 * * *',

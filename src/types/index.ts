@@ -34,6 +34,7 @@ export interface AppConfig {
   alkoPriceListUrl: string;
   alkoProductApiUrl: string;
   alkoStoresApiUrl: string;
+  alkoAvailabilityApiUrl: string;
   scrapeRateLimitMs: number;
   scrapeCacheTtlMs: number;
   syncCronSchedule: string;
