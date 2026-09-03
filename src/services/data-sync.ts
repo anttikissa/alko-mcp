@@ -5,8 +5,7 @@ import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
 import { validateProducts } from '../utils/excel-parser.js';
 import { getFirestoreService } from './firestore.js';
-import { getAlkoScraper } from './scraper.js';
-import { fetchAllProducts } from './alko-api.js';
+import { fetchAllProducts, fetchAllStores } from './alko-api.js';
 import type { SeedData, SeedProduct, SeedStore } from '../types/index.js';
 import type { Product, Store } from '../types/index.js';
 import { Timestamp } from '@google-cloud/firestore';
@@ -133,24 +132,26 @@ export class DataSyncService {
   }
 
   /**
-   * Sync stores by scraping Alko.fi
-   * Uses Playwright to bypass Incapsula protection
+   * Sync the store directory from Alko's store API
    */
   async syncStores(): Promise<{
     success: boolean;
     storesProcessed: number;
     errors: string[];
   }> {
-    const syncLogId = await this.firestore.createSyncLog('store_sync', 'https://www.alko.fi/myymalat-palvelut');
+    const syncLogId = await this.firestore.createSyncLog('store_sync', config.alkoStoresApiUrl);
     const errors: string[] = [];
 
     try {
-      logger.info('Starting store sync via web scraping');
+      logger.info('Starting store sync');
 
-      const scraper = getAlkoScraper();
-      const stores = await scraper.scrapeStores();
+      const stores = await fetchAllStores();
 
-      logger.info(`Scraped ${stores.length} stores`);
+      for (const store of stores) {
+        await this.firestore.upsertStore(store);
+      }
+
+      logger.info(`Synced ${stores.length} stores`);
 
       const result = {
         success: true,
@@ -235,6 +236,8 @@ function seedProductToProduct(sp: SeedProduct): Product {
 function seedStoreToStore(ss: SeedStore): Store {
   return {
     ...ss,
+    // Seed files written before pickup points were distinguished have no type.
+    outletType: ss.outletType ?? 'store',
     updatedAt: Timestamp.now(),
   };
 }

@@ -1,14 +1,13 @@
 #!/usr/bin/env npx tsx
 
 /**
- * Store sync script - scrapes Alko stores from the website
+ * Store sync script - fetches Alko stores from the store API
  * Run with: npm run sync-stores
  *
  * Requires: Firestore emulator or GCP credentials
  */
 
 import { getDataSyncService } from '../src/services/data-sync.js';
-import { getAlkoScraper } from '../src/services/scraper.js';
 import { logger } from '../src/utils/logger.js';
 
 async function main() {
@@ -40,10 +39,6 @@ async function main() {
     logger.error('Unexpected error during store sync', { error });
     console.error('Error:', error);
     process.exit(1);
-  } finally {
-    // Close the browser
-    const scraper = getAlkoScraper();
-    await scraper.close();
   }
 }
 

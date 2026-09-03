@@ -23,9 +23,10 @@ export interface Store {
     lat: number;
     lng: number;
   } | null;
-  storeLink: string;       // URL path - "/myymalat-palvelut/2736/"
+  storeLink: string;       // URL path - "/fi/myymalat-palvelut/2736"
   phone: string | null;    // Phone number
   email: string | null;    // Email address
+  outletType: 'store' | 'pickup';  // Full Alko shop, or a "Noutopiste" pickup point
   openingHoursToday: string | null;    // e.g., "9-20" or "SULJETTU"
   openingHoursTomorrow: string | null; // e.g., "9-18" or "SULJETTU"
   updatedAt: Timestamp;

@@ -60,6 +60,7 @@ export interface SeedStore {
   storeLink: string;
   phone: string | null;
   email: string | null;
+  outletType?: 'store' | 'pickup';
   openingHoursToday: string | null;
   openingHoursTomorrow: string | null;
 }

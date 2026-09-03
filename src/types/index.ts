@@ -33,6 +33,7 @@ export interface AppConfig {
   firestoreDatabase: string;
   alkoPriceListUrl: string;
   alkoProductApiUrl: string;
+  alkoStoresApiUrl: string;
   scrapeRateLimitMs: number;
   scrapeCacheTtlMs: number;
   syncCronSchedule: string;
