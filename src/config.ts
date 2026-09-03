@@ -15,8 +15,6 @@ export const config: AppConfig = {
   nodeEnv: (process.env.NODE_ENV || 'development') as AppConfig['nodeEnv'],
   gcpProject: process.env.GOOGLE_CLOUD_PROJECT || defaultProject,
   firestoreDatabase: process.env.FIRESTORE_DATABASE_ID || '(default)',
-  alkoPriceListUrl: process.env.ALKO_PRICE_LIST_URL ||
-    'https://www.alko.fi/INTERSHOP/static/WFS/Alko-OnlineShop-Site/-/Alko-OnlineShop/fi_FI/Alkon%20Hinnasto%20Tekstitiedostona/alkon-hinnasto-tekstitiedostona.xlsx',
   alkoProductApiUrl: process.env.ALKO_PRODUCT_API_URL || 'https://www.alko.fi/api/search/product?lang=fi',
   alkoStoresApiUrl: process.env.ALKO_STORES_API_URL || 'https://www.alko.fi/api/stores',
   alkoAvailabilityApiUrl:

@@ -31,7 +31,6 @@ export interface AppConfig {
   nodeEnv: 'development' | 'production' | 'test';
   gcpProject: string | null;
   firestoreDatabase: string;
-  alkoPriceListUrl: string;
   alkoProductApiUrl: string;
   alkoStoresApiUrl: string;
   alkoAvailabilityApiUrl: string;

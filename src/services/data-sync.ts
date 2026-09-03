@@ -3,7 +3,7 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
-import { validateProducts } from '../utils/excel-parser.js';
+import { validateProducts } from '../utils/product-validation.js';
 import { getFirestoreService } from './firestore.js';
 import { fetchAllProducts, fetchAllStores } from './alko-api.js';
 import type { SeedData, SeedProduct, SeedStore } from '../types/index.js';
@@ -24,58 +24,7 @@ export class DataSyncService {
   private firestore = getFirestoreService();
 
   /**
-   * Download the Alko price list Excel file
-   * Uses two-step session approach to bypass Incapsula protection
-   */
-  async downloadPriceList(): Promise<ArrayBuffer> {
-    logger.info('Starting Alko price list download');
-
-    // Step 1: Visit homepage to establish session
-    const homeResponse = await fetch('https://www.alko.fi/', {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'fi-FI,fi;q=0.9,en;q=0.8',
-      },
-    });
-
-    // Extract cookies from response
-    const cookies = homeResponse.headers.get('set-cookie') || '';
-    logger.info('Established session with Alko.fi');
-
-    // Step 2: Download the Excel file with session cookies
-    await new Promise((resolve) => setTimeout(resolve, 1000)); // Small delay
-
-    const excelResponse = await fetch(config.alkoPriceListUrl, {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        Accept:
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,*/*',
-        'Accept-Language': 'fi-FI,fi;q=0.9,en;q=0.8',
-        Referer: 'https://www.alko.fi/valikoimat-ja-hinnasto/hinnasto',
-        Cookie: cookies,
-      },
-    });
-
-    if (!excelResponse.ok) {
-      throw new Error(`Failed to download price list: ${excelResponse.status} ${excelResponse.statusText}`);
-    }
-
-    const contentType = excelResponse.headers.get('content-type') || '';
-    if (contentType.includes('text/html')) {
-      throw new Error('Received HTML instead of Excel file - likely blocked by bot protection');
-    }
-
-    const buffer = await excelResponse.arrayBuffer();
-    logger.info(`Downloaded price list: ${buffer.byteLength} bytes`);
-
-    return buffer;
-  }
-
-  /**
-   * Sync products from the Alko price list
+   * Sync the product catalog from Alko's search API
    */
   async syncProducts(): Promise<{
     success: boolean;
