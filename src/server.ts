@@ -324,8 +324,8 @@ async function startHttpServer(server: McpServer): Promise<void> {
     res.end('Not Found');
   });
 
-  httpServer.listen(config.port, () => {
-    logger.info(`MCP server listening on http://localhost:${config.port}/mcp`);
+  httpServer.listen(config.port, config.host, () => {
+    logger.info(`MCP server listening on http://${config.host}:${config.port}/mcp`);
   });
 }
 

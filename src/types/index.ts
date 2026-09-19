@@ -28,6 +28,7 @@ export interface SyncLog {
  */
 export interface AppConfig {
   port: number;
+  host: string;
   nodeEnv: 'development' | 'production' | 'test';
   gcpProject: string | null;
   firestoreDatabase: string;

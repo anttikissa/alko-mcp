@@ -12,6 +12,9 @@ const isCloudRun = !!process.env.K_SERVICE;
 
 export const config: AppConfig = {
   port: parseInt(process.env.PORT || '8080', 10),
+  // Cloud Run requires binding all interfaces; local/self-hosted deployments
+  // should set HOST=127.0.0.1 so the unauthenticated MCP port isn't public.
+  host: process.env.HOST || '0.0.0.0',
   nodeEnv: (process.env.NODE_ENV || 'development') as AppConfig['nodeEnv'],
   gcpProject: process.env.GOOGLE_CLOUD_PROJECT || defaultProject,
   firestoreDatabase: process.env.FIRESTORE_DATABASE_ID || '(default)',
