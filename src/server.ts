@@ -4,6 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { createServer } from 'http';
 import { config, validateConfig } from './config.js';
 import { logger } from './utils/logger.js';
+import { toCompactJson } from './utils/compact-json.js';
 
 // Tool imports
 import {
@@ -22,26 +23,6 @@ import {
   getVivinoRating,
   getVivinoRatingSchema,
 } from './tools/index.js';
-
-/**
- * Convert data to compact JSON for LLM consumption
- * Removes null values and Firestore timestamps to minimize token usage
- */
-function toCompactJson(data: unknown): string {
-  return JSON.stringify(data, (_key, value) => {
-    // Skip null values
-    if (value === null) return undefined;
-    // Convert Firestore Timestamps to ISO strings
-    if (value && typeof value === 'object' && '_seconds' in value) {
-      return new Date(value._seconds * 1000).toISOString();
-    }
-    // Convert Date-like objects
-    if (value && typeof value.toDate === 'function') {
-      return value.toDate().toISOString();
-    }
-    return value;
-  });
-}
 
 // Service imports
 import { getDataSyncService } from './services/data-sync.js';

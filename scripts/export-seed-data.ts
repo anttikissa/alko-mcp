@@ -556,8 +556,9 @@ async function main() {
     console.log('\nNo existing seed data found. Creating initial export.');
   }
 
-  // Write seed data
+  // Write seed data. data/ is gitignored, so a fresh clone won't have it yet.
   const jsonContent = JSON.stringify(seedData, null, 2);
+  fs.mkdirSync(path.dirname(SEED_FILE_PATH), { recursive: true });
   fs.writeFileSync(SEED_FILE_PATH, jsonContent);
 
   const fileSizeKB = (Buffer.byteLength(jsonContent) / 1024).toFixed(1);

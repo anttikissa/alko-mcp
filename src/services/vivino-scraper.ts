@@ -6,6 +6,26 @@ import { getFirestoreService } from './firestore.js';
 import type { VivinoRating, VivinoRatingResult } from '../types/vivino.js';
 
 /**
+ * Detect pages where Vivino refused to serve results rather than genuinely
+ * having no match. Vivino sits behind CloudFront, which answers datacenter IPs
+ * with a 403 "Request blocked" interstitial; treating that as "wine not found"
+ * would silently report wrong answers.
+ * Returns a user-facing message, or null when the page looks like real content.
+ */
+export function detectVivinoBlock(pageContent: string): string | null {
+  if (pageContent.includes('confirm you are human') || pageContent.includes('captcha')) {
+    return 'Vivino requires human verification. Please try again later.';
+  }
+  if (
+    pageContent.includes('The request could not be satisfied') ||
+    pageContent.includes('Request blocked')
+  ) {
+    return 'Vivino blocked this request (CDN 403). The server IP is likely rate-limited or blocked.';
+  }
+  return null;
+}
+
+/**
  * Vivino website scraper for wine ratings
  * Uses Playwright to fetch rating data from wine pages
  * Caches results in Firestore (7 days) with in-memory L1 cache (1 hour)
@@ -174,14 +194,15 @@ export class VivinoScraper {
       // Wait for search results to load
       await this.page!.waitForTimeout(3000);
 
-      // Check if we got a captcha or bot detection
+      // Check if we got a captcha, bot detection, or a CDN block page
       const pageContent = await this.page!.content();
-      if (pageContent.includes("confirm you are human") || pageContent.includes("captcha")) {
-        logger.warn('Vivino bot detection triggered');
+      const blockReason = detectVivinoBlock(pageContent);
+      if (blockReason) {
+        logger.warn('Vivino blocked the request', { reason: blockReason });
         const result: VivinoRatingResult = {
           found: false,
           rating: null,
-          error: 'Vivino requires human verification. Please try again later.',
+          error: blockReason,
           fromCache: false,
         };
         return result;

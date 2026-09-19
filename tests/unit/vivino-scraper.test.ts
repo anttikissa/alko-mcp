@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { detectVivinoBlock } from '../../src/services/vivino-scraper.js';
 
 /**
  * Tests for Vivino scraper parsing logic.
@@ -242,5 +243,22 @@ describe('Vivino Scraper - Cache Key Generation', () => {
     const key1 = 'CHATEAU MARGAUX|MARGAUX'.toLowerCase();
     const key2 = 'chateau margaux|margaux'.toLowerCase();
     expect(key1).toBe(key2);
+  });
+});
+
+describe('Vivino Scraper - Block Detection', () => {
+  it('detects the captcha / human verification page', () => {
+    expect(detectVivinoBlock('<html>Please confirm you are human</html>')).toMatch(/human verification/);
+  });
+
+  // Vivino is fronted by CloudFront, which serves datacenter IPs a 403 page.
+  // Without this the scraper reported "no wine found", which is misleading.
+  it('detects the CloudFront 403 block page', () => {
+    const page = '<html><title>ERROR: The request could not be satisfied</title><body>Request blocked.</body></html>';
+    expect(detectVivinoBlock(page)).toMatch(/blocked this request/);
+  });
+
+  it('returns null for a normal search results page', () => {
+    expect(detectVivinoBlock('<html><a data-testid="vintagePageLink" href="/en/x/w/123">Wine</a></html>')).toBeNull();
   });
 });

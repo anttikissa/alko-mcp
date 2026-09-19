@@ -44,3 +44,8 @@ test-results/
 # This is a cache file derived from Alko's public price list
 # Not committed to git, but included in Cloud Build deploys via .gcloudignore
 data/seed-data.json
+
+# Local runtime state (emulator data, logs)
+.run/
+firebase-debug.log
+firestore-debug.log
