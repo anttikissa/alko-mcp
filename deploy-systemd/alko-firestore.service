@@ -1,0 +1,24 @@
+[Unit]
+Description=Firestore emulator for alko-mcp
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=%h/alko-mcp
+# firebase-tools and node live under the user's nvm install; systemd gives no PATH/HOME.
+Environment=PATH=%h/.nvm/versions/node/v24.13.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+Environment=HOME=/root
+# Port/host come from firebase.json (127.0.0.1:8081) to stay clear of Caddy's 8080.
+# The emulator is in-memory: without import/export every restart would re-seed
+# ~11k products (~60s on the first query). Persist the dataset to disk instead.
+ExecStart=%h/.nvm/versions/node/v24.13.0/bin/firebase emulators:start --only firestore --project alko-mcp-dev --import=%h/alko-mcp/.run/fsdata --export-on-exit=%h/alko-mcp/.run/fsdata
+KillSignal=SIGINT
+# Default KillMode=control-group would SIGINT the Java emulator too, killing it
+# before the CLI can call the export endpoint. Signal only the main process.
+KillMode=mixed
+TimeoutStopSec=120
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
