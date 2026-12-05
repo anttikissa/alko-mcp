@@ -53,7 +53,9 @@ export class CacheService {
   // ============== Search Cache ==============
 
   private createSearchKey(filters: Record<string, unknown>): string {
-    return JSON.stringify(filters, Object.keys(filters).sort());
+    // A replacer key list would also strip keys from nested objects, making
+    // different searches share one key. Sort only the top level.
+    return JSON.stringify(Object.keys(filters).sort().map((k) => [k, filters[k]]));
   }
 
   getSearchResults(filters: Record<string, unknown>): ProductSearchResult | undefined {

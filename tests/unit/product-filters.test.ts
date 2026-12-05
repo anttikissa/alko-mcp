@@ -18,3 +18,14 @@ describe('matchesClientFilters', () => {
     expect(matchesClientFilters(wine('1 l', 'lasipullo'), { certificates: ['luomu', 'Vegaaneille soveltuva tuote'] })).toBe(false);
   });
 });
+
+describe('CacheService search keys', () => {
+  it('keeps searches with different nested filters apart', async () => {
+    const { CacheService } = await import('../../src/services/cache.js');
+    const cache = new CacheService();
+    const result = { products: [], total: 1, limit: 20, offset: 0, hasMore: false };
+    cache.setSearchResults({ live: [{ field: 'storeId', value: ['2141'] }] }, result);
+    expect(cache.getSearchResults({ live: [{ field: 'storeId', value: ['2198'] }] })).toBeUndefined();
+    expect(cache.getSearchResults({ live: [{ field: 'storeId', value: ['2141'] }] })).toEqual(result);
+  });
+});
