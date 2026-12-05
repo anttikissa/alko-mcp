@@ -46,7 +46,7 @@ function createMcpServer(): McpServer {
     {
       title: 'Search Alko Products',
       description:
-        'Search Finnish Alko alcohol catalog (~11,000 products). Filter by name, type, country, price, alcohol%. Pass storeId to see only what one store currently stocks. Returns: id, name, price, type, country, alcohol%.',
+        'Search Finnish Alko alcohol catalog (~11,000 products) with the alko.fi filters: name, type, country, region, grapes, food pairings, taste style, price, alcohol%, package size (liters), packaging (lasipullo, kartonkitölkki...), closure, certificates, producer, vintage. Pass storeId (one or several) to see only what those stores currently stock. Returns: id, name, price, type, country, alcohol%, size, packaging.',
       inputSchema: searchProductsSchema.shape,
       annotations: {
         readOnlyHint: true,

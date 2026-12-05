@@ -34,6 +34,9 @@ interface AlkoApiProduct {
   taste?: string;
   additionalInfo?: string;
   countryName?: string;
+  producer?: string;
+  /** Pipe-encoded, e.g. "certificateId|certificate_001|Luomu". */
+  certificateClass?: string[];
   grapes?: string[];
   closures?: string[];
   packageSizes?: string[];
@@ -107,8 +110,8 @@ function toProduct(raw: AlkoApiProduct): Product {
   return {
     id: String(raw.id),
     name: raw.name,
-    // Not exposed by the search API - the old Excel had these columns.
-    producer: '',
+    producer: raw.producer ?? '',
+    // Not exposed by the search API - the old Excel had this column.
     ean: '',
 
     price: raw.price,
@@ -138,7 +141,7 @@ function toProduct(raw: AlkoApiProduct): Product {
     usageTips: null,
     servingSuggestion: null,
     foodPairings: raw.foodSymbolId?.map((s) => s.replace(/^foodSymbol_/, '')) ?? null,
-    certificates: null,
+    certificates: raw.certificateClass?.map((c) => label(c)).filter((c): c is string => !!c) ?? null,
     ingredients: null,
 
     smokiness: null,
@@ -162,7 +165,7 @@ function toProduct(raw: AlkoApiProduct): Product {
 }
 
 /** A filter clause the search API understands. */
-interface ApiFilter {
+export interface ApiFilter {
   field: string;
   value: string[];
   method: 'eq';
@@ -381,7 +384,15 @@ export async function fetchProductStock(productId: string): Promise<ProductStock
  * catalog fetch does, with the same fixed seed.
  */
 export async function fetchStoreProductIds(storeId: string): Promise<Set<string>> {
-  const filters: ApiFilter[] = [{ field: 'storeId', value: [storeId], method: 'eq' }];
+  return fetchProductIds([{ field: 'storeId', value: [storeId], method: 'eq' }]);
+}
+
+/**
+ * Ids of every product matching live search API filters, e.g. several stores
+ * or a region. Filters on different fields combine with AND, values within one
+ * field with OR - the same as the alko.fi filter panel.
+ */
+export async function fetchProductIds(filters: ApiFilter[]): Promise<Set<string>> {
   const ids = new Set<string>();
   let skip = 0;
 
@@ -394,14 +405,37 @@ export async function fetchStoreProductIds(storeId: string): Promise<Set<string>
 
     if (skip >= total) {
       if (ids.size < total) {
-        logger.warn(`Store ${storeId} reports ${total} products but only ${ids.size} were unique`);
+        logger.warn(`Filter ${JSON.stringify(filters)} reports ${total} products but only ${ids.size} were unique`);
       }
       break;
     }
   }
 
-  logger.info(`Store ${storeId} stocks ${ids.size} products`);
+  logger.info(`Filter ${JSON.stringify(filters)} matches ${ids.size} products`);
   return ids;
+}
+
+/** Lowercase, without accents or separators: "Côtes du Rhône" -> "cotesdurhone". */
+export function fold(text: string): string {
+  return text.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+}
+
+/**
+ * Region ids ("FRA_bourgogne") whose name part matches the given region
+ * names. The search API exposes regions only as filter facets, never as a
+ * product field, so they are resolved here and filtered live.
+ */
+export async function fetchRegionIds(names: string[]): Promise<string[]> {
+  const response = await fetch(config.alkoProductApiUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'User-Agent': BROWSER_USER_AGENT, Accept: 'application/json' },
+    body: JSON.stringify({ search: '*', top: 0, includeFacets: true }),
+  });
+  if (!response.ok) throw new Error(`Alko API returned ${response.status} ${response.statusText}`);
+  const payload = (await response.json()) as { '@search.facets'?: { regionId?: { value: string }[] } };
+  const all = (payload['@search.facets']?.regionId ?? []).map((f) => f.value);
+  const wanted = names.map(fold);
+  return all.filter((id) => wanted.some((w) => fold(id.slice(id.indexOf('_') + 1)).includes(w)));
 }
 
 /**

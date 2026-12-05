@@ -1,0 +1,15 @@
+# Refreshes the product catalog. Without it the catalog stays as old as the
+# last manual sync, and new or changed products are silently missing.
+[Unit]
+Description=Sync the alko-mcp product catalog from Alko
+After=alko-firestore.service
+Requires=alko-firestore.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/alko-mcp
+Environment=PATH=%h/.nvm/versions/node/v24.13.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+Environment=HOME=/root
+Environment=FIRESTORE_EMULATOR_HOST=localhost:8081
+Environment=GOOGLE_CLOUD_PROJECT=alko-mcp-dev
+ExecStart=%h/.nvm/versions/node/v24.13.0/bin/npm run sync-data

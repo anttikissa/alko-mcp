@@ -60,9 +60,15 @@ Search the Alko product catalog with filters.
 - `query` (string, optional): Text search in product name/producer/country/description (supports multi-word queries)
 - `type` (string, optional): Product type (e.g., "punaviinit", "valkoviinit", "oluet")
 - `country` (string, optional): Country of origin
+- `region` (string or list, optional): Region(s), e.g. "Bourgogne". Regions are only a search API facet, so they are resolved live
+- `grapes`, `foodPairings`, `tasteStyles`, `closure` (string or list, optional): Any of these values; case, accents and separators are ignored
+- `minSize` / `maxSize` (number, optional): Package size in liters; 1 and 1 give one-liter packages
+- `packaging` (string or list, optional): lasipullo, muovipullo, tölkki, kartonkitölkki, hanapakkaus, viinipussi, muu
+- `certificates` (string or list, optional): All of these, e.g. "Luomu", "Vegaaneille soveltuva tuote"; `isOrganic`, `isVegan` and `specialGroup` add to it
+- `producer` (string, optional), `vintage` (number, optional)
 - `minPrice` / `maxPrice` (number, optional): Price range in EUR
 - `minAlcohol` / `maxAlcohol` (number, optional): Alcohol percentage range
-- `storeId` (string, optional): Only products the given store currently stocks (e.g., "2107"). Resolved live against the search API, so it reflects today's shelves rather than the last sync
+- `storeId` (string or list, optional): Only products any of the given stores currently stocks (e.g., "2107"). Resolved live against the search API, so it reflects today's shelves rather than the last sync
 - `limit` (number, default 20): Max results to return
 
 ### 2. `get_product`

@@ -6,6 +6,7 @@ Running via systemd, no gcloud/Docker needed.
 |---|---|---|
 | Firestore emulator (firebase-tools) | 127.0.0.1:8081 | `alko-firestore.service` |
 | MCP server (streamable HTTP) | 127.0.0.1:3334/mcp | `alko-mcp.service` |
+| Nightly catalog sync, 04:00 Helsinki | - | `alko-sync.timer` |
 
 Port 8081 avoids the emulator's default 8080, which Caddy already uses.
 `alko-mcp` has `Requires=alko-firestore`, so starting it starts both; both are

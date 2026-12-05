@@ -168,6 +168,23 @@ export interface ProductSearchFilters {
   isVegan?: boolean;
   minSmokiness?: SmokinessLevel;
   maxSmokiness?: SmokinessLevel;
+  /** Package size range in liters, e.g. 1 and 1 for one-liter packages. */
+  minSize?: number;
+  maxSize?: number;
+  /** Any of these packaging types, e.g. "lasipullo", "kartonkitölkki". */
+  packaging?: string[];
+  /** Any of these closures, e.g. "kierrekapseli", "luonnonkorkki". */
+  closure?: string[];
+  /** Any of these grapes, e.g. "Pinot Noir". */
+  grapes?: string[];
+  /** Any of these food pairings, e.g. "Nauta", "Pasta ja pizza". */
+  foodPairings?: string[];
+  /** Any of these taste styles, e.g. "Mehevä & Hilloinen". */
+  tasteStyles?: string[];
+  /** All of these certificates, e.g. "Luomu", "Vegaaneille soveltuva tuote". */
+  certificates?: string[];
+  producer?: string;
+  vintage?: number;
   /** Restrict results to these product ids, e.g. the ones a store stocks. */
   productIds?: Set<string>;
 }

@@ -1,6 +1,7 @@
 import { Firestore, Timestamp, WriteBatch } from '@google-cloud/firestore';
 import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
+import { hasClientFilters, matchesClientFilters } from './product-filters.js';
 import type {
   Product,
   ProductSearchFilters,
@@ -111,7 +112,7 @@ export class FirestoreService {
     // With ~12,000 products, this is acceptable; for larger catalogs consider Algolia/Elasticsearch
     // An id filter is applied client-side too, so the whole catalog has to be
     // in hand before paginating - the same as for a text search.
-    const fetchLimit = filters.query || filters.productIds ? 15000 : limit + 1;
+    const fetchLimit = filters.query || filters.productIds || hasClientFilters(filters) ? 15000 : limit + 1;
 
     let query = this.db.collection('products').limit(fetchLimit);
 
@@ -124,9 +125,6 @@ export class FirestoreService {
     }
     if (filters.assortment) {
       query = query.where('assortment', '==', filters.assortment);
-    }
-    if (filters.specialGroup) {
-      query = query.where('specialGroup', '==', filters.specialGroup);
     }
     if (filters.beerType) {
       query = query.where('beerType', '==', filters.beerType);
@@ -208,6 +206,8 @@ export class FirestoreService {
     if (filters.maxSmokiness !== undefined) {
       products = products.filter((p) => p.smokiness !== null && p.smokiness <= filters.maxSmokiness!);
     }
+
+    products = products.filter((p) => matchesClientFilters(p, filters));
 
     // Calculate total after filtering
     const total = products.length;
