@@ -85,8 +85,11 @@ const BEER_TYPES = new Set([
  * the closest match to the old spreadsheet's Tyyppi column.
  */
 function productType(groups: string[] | undefined): string {
-  if (!groups || groups.length === 0) return 'muu';
-  return groups.reduce((a, b) => (b.length > a.length ? b : a));
+  // "hanapakkaukset" is a packaging collection, not a type: a bag-in-box red
+  // is still "punaviinit", as alko.fi's type filter treats it.
+  const types = groups?.filter((g) => g !== 'hanapakkaukset');
+  if (!types || types.length === 0) return groups?.[0] ?? 'muu';
+  return types.reduce((a, b) => (b.length > a.length ? b : a));
 }
 
 function beerType(groups: string[] | undefined): string | null {

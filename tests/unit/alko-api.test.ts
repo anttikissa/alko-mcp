@@ -122,6 +122,19 @@ describe('fetchAllProducts', () => {
     expect(product.type).toBe('kuohuviinit ja samppanjat');
   });
 
+  it('keeps a bag-in-box wine in its wine type', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        '@odata.count': 1,
+        value: [productRow({ productGroupName: ['punaviinit', 'punaviinit', 'hanapakkaukset'] })],
+      })
+    );
+
+    const [product] = await fetchAllProducts();
+
+    expect(product.type).toBe('punaviinit');
+  });
+
   it('recognises beer styles as a beer type', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ '@odata.count': 1, value: [productRow({ productGroupName: ['oluet', 'IPA'] })] })
