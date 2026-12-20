@@ -1,5 +1,3 @@
-import { Timestamp } from '@google-cloud/firestore';
-
 /**
  * Vivino rating data types
  */
@@ -23,7 +21,7 @@ export interface VivinoRating {
 }
 
 /**
- * Vivino rating stored in Firestore
+ * Vivino rating stored in SQLite
  */
 export interface StoredVivinoRating {
   /** Cache key (wine name + winery, lowercase) */
@@ -39,7 +37,7 @@ export interface StoredVivinoRating {
   /** Vivino wine page URL */
   vivinoUrl: string;
   /** When the rating was fetched from Vivino */
-  fetchedAt: Timestamp;
+  fetchedAt: string;
 }
 
 /**

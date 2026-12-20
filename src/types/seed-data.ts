@@ -1,10 +1,10 @@
 /**
- * Serializable seed data types (no Firestore Timestamps)
- * Used for bundled seed data that can be loaded into empty Firestore
+ * Serializable seed data types (no timestamps)
+ * Used for bundled seed data that can be loaded into empty SQLite
  */
 
 /**
- * Serializable version of Product (no Firestore Timestamps)
+ * Serializable version of Product (no timestamps)
  */
 export interface SeedProduct {
   id: string;
@@ -48,7 +48,7 @@ export interface SeedProduct {
 }
 
 /**
- * Serializable version of Store (no Firestore Timestamps)
+ * Serializable version of Store (no timestamps)
  */
 export interface SeedStore {
   id: string;

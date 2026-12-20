@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { fetchProductAvailability, fetchProductStock } from '../services/alko-api.js';
-import { getFirestoreService } from '../services/firestore.js';
+import { getDatabase } from '../services/database.js';
 import { ensureData } from '../services/data-sync.js';
 import { logger } from '../utils/logger.js';
 import type { AvailabilityResult } from '../types/index.js';
@@ -23,15 +23,15 @@ export type GetAvailabilityInput = z.infer<typeof getAvailabilitySchema>;
  * product record's webshop fields.
  */
 export async function getAvailability(input: GetAvailabilityInput): Promise<AvailabilityResult | null> {
-  // Ensure seed data is loaded if Firestore is empty
+  // Ensure seed data is loaded if SQLite is empty
   await ensureData();
 
   logger.info('Getting availability', { productId: input.productId, city: input.city });
 
-  const firestore = getFirestoreService();
+  const database = getDatabase();
 
   const [product, stores, stock] = await Promise.all([
-    firestore.getProduct(input.productId),
+    database.getProduct(input.productId),
     fetchProductAvailability(input.productId, input.city),
     fetchProductStock(input.productId),
   ]);

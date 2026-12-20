@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, setSystemTime, beforeEach, afterEach } from 'bun:test';
 import {
   fetchAllProducts,
   fetchAllStores,
@@ -68,6 +68,7 @@ function jsonResponse(body: Json) {
   };
 }
 
+const originalFetch = globalThis.fetch;
 const fetchMock = vi.fn();
 
 /** Bodies the code POSTed, parsed back out of the fetch calls. */
@@ -79,12 +80,12 @@ function sentBodies(): Json[] {
 
 beforeEach(() => {
   fetchMock.mockReset();
-  vi.stubGlobal('fetch', fetchMock);
+  globalThis.fetch = fetchMock;
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.useRealTimers();
+  globalThis.fetch = originalFetch;
+  setSystemTime();
 });
 
 describe('fetchAllProducts', () => {
@@ -232,8 +233,7 @@ describe('fetchAllProducts', () => {
 describe('fetchAllStores', () => {
   beforeEach(() => {
     // A Wednesday, matching the dated hours in storeRow().
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-09-03T09:00:00Z'));
+    setSystemTime(new Date('2026-09-03T09:00:00Z'));
   });
 
   it('maps an outlet onto a Store', async () => {

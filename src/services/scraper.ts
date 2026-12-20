@@ -51,11 +51,10 @@ export class AlkoScraper {
         // Anti-detection
         '--disable-blink-features=AutomationControlled',
         '--disable-features=IsolateOrigins,site-per-process',
-        // Required for Cloud Run / Docker
         '--no-sandbox',
         '--disable-setuid-sandbox',
         '--disable-dev-shm-usage',  // Use /tmp instead of /dev/shm (limited in containers)
-        '--disable-gpu',             // No GPU in Cloud Run
+        '--disable-gpu',
         '--no-zygote',               // Disable zygote process (reduces memory)
         '--single-process',          // Run in single process (more stable in containers)
         // Performance optimizations

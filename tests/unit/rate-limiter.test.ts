@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'bun:test';
 import { RateLimiter, ExponentialBackoff } from '../../src/utils/rate-limiter.js';
 
 describe('RateLimiter', () => {
@@ -15,7 +15,7 @@ describe('RateLimiter', () => {
     const start = Date.now();
 
     const throttlePromise = limiter.throttle();
-    await vi.runAllTimersAsync();
+    vi.runAllTimers();
     await throttlePromise;
 
     const elapsed = Date.now() - start;
@@ -53,7 +53,7 @@ describe('RateLimiter', () => {
     // Second request should not wait
     const start = Date.now();
     const throttlePromise = limiter.throttle();
-    await vi.runAllTimersAsync();
+    vi.runAllTimers();
     await throttlePromise;
 
     const elapsed = Date.now() - start;

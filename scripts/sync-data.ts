@@ -1,8 +1,8 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env bun
 
 /**
  * Manual data sync script
- * Run with: npm run sync-data
+ * Run with: bun run sync-data
  */
 
 import { getDataSyncService } from '../src/services/data-sync.js';

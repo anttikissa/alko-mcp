@@ -4,12 +4,10 @@ import { fileURLToPath } from 'url';
 import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
 import { validateProducts } from '../utils/product-validation.js';
-import { getFirestoreService } from './firestore.js';
+import { getDatabase } from './database.js';
 import { fetchAllProducts, fetchAllStores } from './alko-api.js';
 import type { SeedData, SeedProduct, SeedStore } from '../types/index.js';
 import type { Product, Store } from '../types/index.js';
-import { Timestamp } from '@google-cloud/firestore';
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SEED_DATA_PATH = path.join(__dirname, '..', '..', 'data', 'seed-data.json');
 
@@ -21,7 +19,7 @@ let seedDataLoading: Promise<void> | null = null;
  * Data synchronization service for Alko product catalog
  */
 export class DataSyncService {
-  private firestore = getFirestoreService();
+  private database = getDatabase();
 
   /**
    * Sync the product catalog from Alko's search API
@@ -33,7 +31,7 @@ export class DataSyncService {
     productsUpdated: number;
     errors: string[];
   }> {
-    const syncLogId = await this.firestore.createSyncLog('product_sync', config.alkoProductApiUrl);
+    const syncLogId = await this.database.createSyncLog('product_sync', config.alkoProductApiUrl);
     const errors: string[] = [];
 
     try {
@@ -49,9 +47,9 @@ export class DataSyncService {
         errors.push(`Product ${product.id}: ${productErrors.join(', ')}`);
       }
 
-      // Upsert to Firestore
-      logger.info('Upserting products to Firestore');
-      const { added, updated } = await this.firestore.upsertProducts(valid);
+      // Upsert to SQLite
+      logger.info('Upserting products to SQLite');
+      const { added, updated } = await this.database.upsertProducts(valid);
 
       const result = {
         success: true,
@@ -61,14 +59,14 @@ export class DataSyncService {
         errors,
       };
 
-      await this.firestore.completeSyncLog(syncLogId, result);
+      await this.database.completeSyncLog(syncLogId, result);
       logger.info(`Sync completed: ${added} added, ${updated} updated`);
 
       return result;
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error(`Sync failed: ${errorMessage}`);
-      await this.firestore.failSyncLog(syncLogId, errorMessage);
+      await this.database.failSyncLog(syncLogId, errorMessage);
 
       return {
         success: false,
@@ -88,7 +86,7 @@ export class DataSyncService {
     storesProcessed: number;
     errors: string[];
   }> {
-    const syncLogId = await this.firestore.createSyncLog('store_sync', config.alkoStoresApiUrl);
+    const syncLogId = await this.database.createSyncLog('store_sync', config.alkoStoresApiUrl);
     const errors: string[] = [];
 
     try {
@@ -96,9 +94,7 @@ export class DataSyncService {
 
       const stores = await fetchAllStores();
 
-      for (const store of stores) {
-        await this.firestore.upsertStore(store);
-      }
+      this.database.upsertStores(stores);
 
       logger.info(`Synced ${stores.length} stores`);
 
@@ -108,7 +104,7 @@ export class DataSyncService {
         errors,
       };
 
-      await this.firestore.completeSyncLog(syncLogId, {
+      await this.database.completeSyncLog(syncLogId, {
         productsProcessed: stores.length,
         productsAdded: stores.length,
         productsUpdated: 0,
@@ -119,7 +115,7 @@ export class DataSyncService {
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error(`Store sync failed: ${errorMessage}`);
-      await this.firestore.failSyncLog(syncLogId, errorMessage);
+      await this.database.failSyncLog(syncLogId, errorMessage);
 
       return {
         success: false,
@@ -137,8 +133,8 @@ export class DataSyncService {
     lastSyncStatus: string | null;
     productCount: number;
   }> {
-    const recentLogs = await this.firestore.getRecentSyncLogs(1);
-    const productCount = await this.firestore.getProductCount();
+    const recentLogs = await this.database.getRecentSyncLogs(1);
+    const productCount = await this.database.getProductCount();
 
     if (recentLogs.length === 0) {
       return {
@@ -150,7 +146,7 @@ export class DataSyncService {
 
     const lastLog = recentLogs[0];
     return {
-      lastSync: lastLog.startedAt.toDate(),
+      lastSync: new Date(lastLog.startedAt),
       lastSyncStatus: lastLog.status,
       productCount,
     };
@@ -171,7 +167,7 @@ export function getDataSyncService(): DataSyncService {
  * Convert SeedProduct to Product (add Timestamps)
  */
 function seedProductToProduct(sp: SeedProduct): Product {
-  const now = Timestamp.now();
+  const now = new Date().toISOString();
   return {
     ...sp,
     updatedAt: now,
@@ -187,7 +183,7 @@ function seedStoreToStore(ss: SeedStore): Store {
     ...ss,
     // Seed files written before pickup points were distinguished have no type.
     outletType: ss.outletType ?? 'store',
-    updatedAt: Timestamp.now(),
+    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -216,7 +212,7 @@ function loadSeedData(): SeedData | null {
 }
 
 /**
- * Ensure Firestore has data, loading from bundled seed if empty.
+ * Ensure SQLite has data, loading from bundled seed if empty.
  * This function is idempotent - it only loads data once per session
  * and only if the database is empty.
  *
@@ -235,27 +231,27 @@ export async function ensureData(): Promise<void> {
 
   seedDataLoading = (async () => {
     try {
-      const firestore = getFirestoreService();
-      const productCount = await firestore.getProductCount();
+      const database = getDatabase();
+      const productCount = await database.getProductCount();
 
       if (productCount > 0) {
-        logger.debug('Firestore already has data', { productCount });
+        logger.debug('SQLite already has data', { productCount });
         seedDataChecked = true;
         return;
       }
 
       // Database is empty, try to load seed data
-      logger.info('Firestore is empty, attempting to load seed data...');
+      logger.info('SQLite is empty, attempting to load seed data...');
 
       const seedData = loadSeedData();
       if (!seedData) {
-        logger.warn('No seed data available. Run "npm run sync-data" to populate the database.');
+        logger.warn('No seed data available. Run "bun run sync-data" to populate the database.');
         seedDataChecked = true;
         return;
       }
 
       if (seedData.products.length === 0 && seedData.stores.length === 0) {
-        logger.warn('Seed data file is empty. Run "npm run export-seed" to update it.');
+        logger.warn('Seed data file is empty. Run "bun run export-seed" to update it.');
         seedDataChecked = true;
         return;
       }
@@ -264,17 +260,14 @@ export async function ensureData(): Promise<void> {
       if (seedData.products.length > 0) {
         logger.info('Loading seed products...', { count: seedData.products.length });
         const products = seedData.products.map(seedProductToProduct);
-        await firestore.upsertProducts(products);
+        await database.upsertProducts(products);
         logger.info('Loaded seed products', { count: products.length });
       }
 
       // Load stores
       if (seedData.stores.length > 0) {
         logger.info('Loading seed stores...', { count: seedData.stores.length });
-        for (const seedStore of seedData.stores) {
-          const store = seedStoreToStore(seedStore);
-          await firestore.upsertStore(store);
-        }
+        database.upsertStores(seedData.stores.map(seedStoreToStore));
         logger.info('Loaded seed stores', { count: seedData.stores.length });
       }
 

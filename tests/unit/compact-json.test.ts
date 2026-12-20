@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { toCompactJson } from '../../src/utils/compact-json.js';
 
 describe('toCompactJson', () => {
@@ -8,10 +8,6 @@ describe('toCompactJson', () => {
 
   it('drops null values inside objects to save tokens', () => {
     expect(toCompactJson({ a: 1, b: null })).toBe('{"a":1}');
-  });
-
-  it('converts Firestore timestamps to ISO strings', () => {
-    expect(toCompactJson({ at: { _seconds: 0, _nanoseconds: 0 } })).toBe('{"at":"1970-01-01T00:00:00.000Z"}');
   });
 
   it('converts Dates to ISO strings', () => {

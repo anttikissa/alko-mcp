@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getFirestoreService } from '../services/firestore.js';
+import { getDatabase } from '../services/database.js';
 import { getAlkoScraper } from '../services/scraper.js';
 import { ensureData } from '../services/data-sync.js';
 import { logger } from '../utils/logger.js';
@@ -113,12 +113,12 @@ export async function getRecommendations(input: GetRecommendationsInput): Promis
   foodSymbol?: string;
   availableFoodSymbols?: string[];
 }> {
-  // Ensure seed data is loaded if Firestore is empty
+  // Ensure seed data is loaded if SQLite is empty
   await ensureData();
 
   logger.info('Getting recommendations', { input });
 
-  const firestore = getFirestoreService();
+  const database = getDatabase();
 
   // If food pairing is specified, try to find matching food symbol and scrape
   if (input.foodPairing) {
@@ -136,10 +136,10 @@ export async function getRecommendations(input: GetRecommendationsInput): Promis
         );
 
         if (productIds.length > 0) {
-          // Fetch full product details from Firestore
+          // Fetch full product details from SQLite
           const products: Product[] = [];
           for (const id of productIds) {
-            const product = await firestore.getProduct(id);
+            const product = await database.getProduct(id);
             if (product) {
               // Apply additional filters
               if (input.preferredTypes && input.preferredTypes.length > 0) {
@@ -241,13 +241,13 @@ export async function getRecommendations(input: GetRecommendationsInput): Promis
   }
 
   if (input.preferOrganic) {
-    filters.specialGroup = 'Luomu';
+    filters.certificates = ['Luomu'];
   } else if (input.preferVegan) {
-    filters.specialGroup = 'Vegaaneille soveltuva tuote';
+    filters.certificates = ['Vegaaneille soveltuva tuote'];
   }
 
   // Fetch products
-  const result = await firestore.searchProducts(filters as never, {
+  const result = await database.searchProducts(filters as never, {
     limit: input.limit * 3, // Fetch more to allow for filtering
     sortBy: 'price',
     sortOrder: 'desc',

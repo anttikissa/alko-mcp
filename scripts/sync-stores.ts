@@ -1,10 +1,8 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env bun
 
 /**
  * Store sync script - fetches Alko stores from the store API
- * Run with: npm run sync-stores
- *
- * Requires: Firestore emulator or GCP credentials
+ * Run with: bun run sync-stores
  */
 
 import { getDataSyncService } from '../src/services/data-sync.js';

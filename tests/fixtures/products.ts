@@ -45,8 +45,8 @@ function createProduct(data: Partial<Product> & { id: string; name: string; pric
     bitternessEBU: data.bitternessEBU ?? null,
     assortment: data.assortment ?? 'vakiovalikoima',
     isNew: data.isNew ?? false,
-    updatedAt: { toDate: () => new Date() } as never,
-    createdAt: { toDate: () => new Date() } as never,
+    updatedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
   };
 }
 

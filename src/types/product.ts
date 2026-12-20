@@ -1,5 +1,3 @@
-import { Timestamp } from '@google-cloud/firestore';
-
 /**
  * Product types available in Alko catalog
  */
@@ -73,7 +71,7 @@ export type PackagingType =
   | 'muu';                    // Other
 
 /**
- * Product entity stored in Firestore
+ * Product entity stored in SQLite
  */
 export interface Product {
   // Core identifiers
@@ -139,8 +137,8 @@ export interface Product {
   isNew: boolean;                // Uutuus - true/false
 
   // Metadata
-  updatedAt: Timestamp;
-  createdAt: Timestamp;
+  updatedAt: string;
+  createdAt: string;
 }
 
 /**

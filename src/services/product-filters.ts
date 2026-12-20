@@ -1,8 +1,3 @@
-/**
- * Filters that Firestore cannot express (list fields, substrings, sizes kept
- * as text), applied to products in memory - the alko.fi filter panel's
- * package, grape, food, taste style and certificate choices.
- */
 import type { Product, ProductSearchFilters } from '../types/index.js';
 import { fold } from './alko-api.js';
 
@@ -16,21 +11,6 @@ export function liters(bottleSize: string): number | null {
 function containsAny(text: string | null | undefined, wanted: string[]): boolean {
   const folded = fold(text ?? '');
   return wanted.some((w) => folded.includes(fold(w)));
-}
-
-export function hasClientFilters(f: ProductSearchFilters): boolean {
-  return (
-    f.minSize !== undefined ||
-    f.maxSize !== undefined ||
-    !!f.packaging?.length ||
-    !!f.closure?.length ||
-    !!f.grapes?.length ||
-    !!f.foodPairings?.length ||
-    !!f.tasteStyles?.length ||
-    !!f.certificates?.length ||
-    !!f.producer ||
-    f.vintage !== undefined
-  );
 }
 
 export function matchesClientFilters(p: Product, f: ProductSearchFilters): boolean {

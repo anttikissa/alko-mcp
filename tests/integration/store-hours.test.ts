@@ -1,7 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, mock, beforeEach } from 'bun:test';
 import type { Store } from '../../src/types/index.js';
-import { Timestamp } from '@google-cloud/firestore';
-
 // Mock stores with different city casings
 const mockStores: Store[] = [
   {
@@ -16,7 +14,7 @@ const mockStores: Store[] = [
     email: null,
     openingHoursToday: '9-21',
     openingHoursTomorrow: '9-18',
-    updatedAt: Timestamp.now(),
+    updatedAt: new Date().toISOString(),
   },
   {
     id: '2102',
@@ -30,7 +28,7 @@ const mockStores: Store[] = [
     email: null,
     openingHoursToday: '9-21',
     openingHoursTomorrow: 'SULJETTU',
-    updatedAt: Timestamp.now(),
+    updatedAt: new Date().toISOString(),
   },
   {
     id: '3001',
@@ -44,11 +42,11 @@ const mockStores: Store[] = [
     email: null,
     openingHoursToday: '10-20',
     openingHoursTomorrow: '10-18',
-    updatedAt: Timestamp.now(),
+    updatedAt: new Date().toISOString(),
   },
 ];
 
-const mockFirestoreService = {
+const mockDatabaseService = {
   getStore: vi.fn(),
   listStores: vi.fn(),
   getProductCount: vi.fn().mockResolvedValue(1000), // Mock non-empty database
@@ -58,17 +56,17 @@ const mockDataSyncService = {
   syncStores: vi.fn(),
 };
 
-vi.mock('../../src/services/firestore.js', () => ({
-  getFirestoreService: vi.fn(() => mockFirestoreService),
+mock.module('../../src/services/database.js', () => ({
+  getDatabase: vi.fn(() => mockDatabaseService),
 }));
 
-vi.mock('../../src/services/data-sync.js', () => ({
+mock.module('../../src/services/data-sync.js', () => ({
   getDataSyncService: vi.fn(() => mockDataSyncService),
   ensureData: vi.fn().mockResolvedValue(undefined),
 }));
 
 // Import after mocking
-import { getStoreHours } from '../../src/tools/get-store-hours.js';
+const { getStoreHours } = await import('../../src/tools/get-store-hours.js');
 
 describe('Store Hours Tool - Bug Fixes', () => {
   beforeEach(() => {
@@ -78,7 +76,7 @@ describe('Store Hours Tool - Bug Fixes', () => {
   describe('Case-insensitive city matching (BUG FIX)', () => {
     it('should find stores when city is lowercase but data is uppercase', async () => {
       // Bug: City stored as "HELSINKI" but query used "helsinki"
-      mockFirestoreService.listStores.mockResolvedValue(
+      mockDatabaseService.listStores.mockResolvedValue(
         mockStores.filter((s) => s.city.toLowerCase() === 'helsinki')
       );
 
@@ -90,7 +88,7 @@ describe('Store Hours Tool - Bug Fixes', () => {
 
     it('should find stores when city is capitalized but data is uppercase', async () => {
       // Bug: City stored as "HELSINKI" but query used "Helsinki"
-      mockFirestoreService.listStores.mockResolvedValue(
+      mockDatabaseService.listStores.mockResolvedValue(
         mockStores.filter((s) => s.city.toLowerCase() === 'helsinki')
       );
 
@@ -101,7 +99,7 @@ describe('Store Hours Tool - Bug Fixes', () => {
     });
 
     it('should find stores when city is uppercase and data is uppercase', async () => {
-      mockFirestoreService.listStores.mockResolvedValue(
+      mockDatabaseService.listStores.mockResolvedValue(
         mockStores.filter((s) => s.city === 'HELSINKI')
       );
 
@@ -113,7 +111,7 @@ describe('Store Hours Tool - Bug Fixes', () => {
 
   describe('Store name partial matching', () => {
     it('should find store by partial name match', async () => {
-      mockFirestoreService.listStores.mockResolvedValue(mockStores);
+      mockDatabaseService.listStores.mockResolvedValue(mockStores);
 
       const result = await getStoreHours({ storeName: 'Kontula', limit: 20 });
 
@@ -122,7 +120,7 @@ describe('Store Hours Tool - Bug Fixes', () => {
     });
 
     it('should find store by partial name match case-insensitively', async () => {
-      mockFirestoreService.listStores.mockResolvedValue(mockStores);
+      mockDatabaseService.listStores.mockResolvedValue(mockStores);
 
       const result = await getStoreHours({ storeName: 'kontula', limit: 20 });
 
@@ -132,7 +130,7 @@ describe('Store Hours Tool - Bug Fixes', () => {
 
     it('should combine city and storeName filters', async () => {
       // Bug: { city: "Helsinki", storeName: "Kontula" } returned no results
-      mockFirestoreService.listStores.mockResolvedValue(
+      mockDatabaseService.listStores.mockResolvedValue(
         mockStores.filter((s) => s.city.toLowerCase() === 'helsinki')
       );
 
@@ -146,7 +144,7 @@ describe('Store Hours Tool - Bug Fixes', () => {
 
   describe('Opening hours status', () => {
     it('should correctly identify open stores during business hours', async () => {
-      mockFirestoreService.listStores.mockResolvedValue([mockStores[0]]);
+      mockDatabaseService.listStores.mockResolvedValue([mockStores[0]]);
 
       const result = await getStoreHours({ limit: 20 });
 
@@ -160,7 +158,7 @@ describe('Store Hours Tool - Bug Fixes', () => {
         ...mockStores[0],
         openingHoursToday: 'SULJETTU',
       };
-      mockFirestoreService.listStores.mockResolvedValue([closedStore]);
+      mockDatabaseService.listStores.mockResolvedValue([closedStore]);
 
       const result = await getStoreHours({ limit: 20 });
 
@@ -168,7 +166,7 @@ describe('Store Hours Tool - Bug Fixes', () => {
     });
 
     it('should filter to only open stores when openNow is true', async () => {
-      mockFirestoreService.listStores.mockResolvedValue(mockStores);
+      mockDatabaseService.listStores.mockResolvedValue(mockStores);
 
       const result = await getStoreHours({ openNow: true, limit: 20 });
 
@@ -179,12 +177,12 @@ describe('Store Hours Tool - Bug Fixes', () => {
 
   describe('Store ordering (BUG FIX)', () => {
     it('should preserve alphabetical order from listStores', async () => {
-      // Bug: Firestore returns documents in undefined order, so Kontula was missing
+      // Bug: SQLite returns documents in undefined order, so Kontula was missing
       // when limit was applied before alphabetical sorting.
       // Fix: listStores now sorts alphabetically before returning.
       // This test verifies the tool preserves the sorted order from listStores.
       const sortedStores = [...mockStores].sort((a, b) => a.name.localeCompare(b.name, 'fi'));
-      mockFirestoreService.listStores.mockResolvedValue(sortedStores);
+      mockDatabaseService.listStores.mockResolvedValue(sortedStores);
 
       const result = await getStoreHours({ limit: 20 });
 
@@ -204,11 +202,11 @@ describe('Store Hours Tool - Bug Fixes', () => {
 
       const staleStore: Store = {
         ...mockStores[0],
-        updatedAt: Timestamp.fromDate(yesterday),
+        updatedAt: yesterday.toISOString(),
       };
 
       // First call returns stale data, second call (after refresh) returns fresh data
-      mockFirestoreService.listStores
+      mockDatabaseService.listStores
         .mockResolvedValueOnce([staleStore])
         .mockResolvedValueOnce(mockStores);
       mockDataSyncService.syncStores.mockResolvedValue({ success: true, storesProcessed: 3, errors: [] });
@@ -225,7 +223,7 @@ describe('Store Hours Tool - Bug Fixes', () => {
 
     it('should not refresh when data is from today', async () => {
       // Data updated today is fresh
-      mockFirestoreService.listStores.mockResolvedValue(mockStores);
+      mockDatabaseService.listStores.mockResolvedValue(mockStores);
 
       const result = await getStoreHours({ limit: 20 });
 
@@ -242,11 +240,11 @@ describe('Store Hours Tool - Bug Fixes', () => {
 
       const staleStore: Store = {
         ...mockStores[0],
-        updatedAt: Timestamp.fromDate(yesterday),
+        updatedAt: yesterday.toISOString(),
       };
 
       // Return stale data both before and after failed refresh
-      mockFirestoreService.listStores.mockResolvedValue([staleStore]);
+      mockDatabaseService.listStores.mockResolvedValue([staleStore]);
       mockDataSyncService.syncStores.mockRejectedValue(new Error('Network error'));
 
       const result = await getStoreHours({ limit: 20 });
@@ -261,7 +259,7 @@ describe('Store Hours Tool - Bug Fixes', () => {
     });
 
     it('should include dataAsOf field showing when data was last updated', async () => {
-      mockFirestoreService.listStores.mockResolvedValue(mockStores);
+      mockDatabaseService.listStores.mockResolvedValue(mockStores);
 
       const result = await getStoreHours({ limit: 20 });
 

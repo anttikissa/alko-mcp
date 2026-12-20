@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getFirestoreService } from '../services/firestore.js';
+import { getDatabase } from '../services/database.js';
 import { ensureData } from '../services/data-sync.js';
 import { logger } from '../utils/logger.js';
 import type { Store } from '../types/index.js';
@@ -18,14 +18,14 @@ export type ListStoresInput = z.infer<typeof listStoresSchema>;
  * List Alko stores
  */
 export async function listStores(input: ListStoresInput): Promise<Store[]> {
-  // Ensure seed data is loaded if Firestore is empty
+  // Ensure seed data is loaded if SQLite is empty
   await ensureData();
 
   logger.info('Listing stores', { city: input.city, limit: input.limit });
 
-  const firestore = getFirestoreService();
+  const database = getDatabase();
 
-  const stores = await firestore.listStores(input.city, input.limit);
+  const stores = await database.listStores(input.city, input.limit);
 
   return stores;
 }

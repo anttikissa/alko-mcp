@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getFirestoreService } from '../services/firestore.js';
+import { getDatabase } from '../services/database.js';
 import { getCacheService } from '../services/cache.js';
 import { getAlkoScraper } from '../services/scraper.js';
 import { ensureData } from '../services/data-sync.js';
@@ -26,13 +26,13 @@ export type GetProductInput = z.infer<typeof getProductSchema>;
  * Get detailed information about a specific product
  */
 export async function getProduct(input: GetProductInput): Promise<Product | null> {
-  // Ensure seed data is loaded if Firestore is empty
+  // Ensure seed data is loaded if SQLite is empty
   await ensureData();
 
   logger.info('Getting product', { productId: input.productId, includeEnrichedData: input.includeEnrichedData });
 
   const cache = getCacheService();
-  const firestore = getFirestoreService();
+  const database = getDatabase();
 
   // Check cache first
   const cached = cache.getProduct(input.productId);
@@ -41,8 +41,8 @@ export async function getProduct(input: GetProductInput): Promise<Product | null
     return cached;
   }
 
-  // Query Firestore
-  let product = await firestore.getProduct(input.productId);
+  // Query SQLite
+  let product = await database.getProduct(input.productId);
 
   if (!product) {
     return null;
@@ -50,7 +50,7 @@ export async function getProduct(input: GetProductInput): Promise<Product | null
 
   // Scrape enriched data if requested
   if (input.includeEnrichedData) {
-    // Check if we already have enriched data in Firestore
+    // Check if we already have enriched data in SQLite
     const hasEnrichedData = product.tasteProfile || product.usageTips || product.servingSuggestion ||
       (product.foodPairings && product.foodPairings.length > 0) ||
       (product.certificates && product.certificates.length > 0) ||
@@ -82,12 +82,12 @@ export async function getProduct(input: GetProductInput): Promise<Product | null
             ...enrichedFields,
           };
 
-          // Persist to Firestore so we don't need to scrape again
+          // Persist to SQLite so we don't need to scrape again
           try {
-            await firestore.updateProduct(input.productId, enrichedFields);
-            logger.info('Persisted enriched data to Firestore', { productId: input.productId });
+            await database.updateProduct(input.productId, enrichedFields);
+            logger.info('Persisted enriched data to SQLite', { productId: input.productId });
           } catch (persistError) {
-            logger.warn('Failed to persist enriched data to Firestore', { productId: input.productId, error: persistError });
+            logger.warn('Failed to persist enriched data to SQLite', { productId: input.productId, error: persistError });
           }
 
           logger.info('Enriched product with scraped data', {

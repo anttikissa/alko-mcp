@@ -1,20 +1,16 @@
 [Unit]
 Description=Alko MCP server (streamable HTTP)
-After=network-online.target alko-firestore.service
+After=network-online.target
 Wants=network-online.target
-Requires=alko-firestore.service
 
 [Service]
 WorkingDirectory=%h/alko-mcp
-Environment=PATH=%h/.nvm/versions/node/v24.13.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
-Environment=HOME=/root
-Environment=FIRESTORE_EMULATOR_HOST=localhost:8081
-Environment=GOOGLE_CLOUD_PROJECT=alko-mcp-dev
 Environment=MCP_TRANSPORT=http
+Environment=TZ=Europe/Helsinki
 Environment=PORT=3334
 # Bind loopback only: the MCP endpoint has no authentication.
 Environment=HOST=127.0.0.1
-ExecStart=%h/.nvm/versions/node/v24.13.0/bin/node dist/server.js
+ExecStart=%h/.bun/bin/bun src/server.ts
 Restart=always
 RestartSec=3
 

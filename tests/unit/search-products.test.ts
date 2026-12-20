@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
+import { DatabaseService, calculateRelevanceScore } from '../../src/services/database.js';
 import type { Product, ProductSearchFilters } from '../../src/types/index.js';
 import { testProducts, allTestProducts, realProducts } from '../fixtures/products.js';
 
@@ -20,137 +21,11 @@ import { testProducts, allTestProducts, realProducts } from '../fixtures/product
 // Use the full dataset (real + 6000 dummy products) for realistic testing
 const searchableProducts = allTestProducts;
 
-/**
- * Calculate relevance score for a product against a search query.
- * Higher scores = better matches.
- *
- * Scoring:
- * - 100: Exact phrase match in name
- * - 80: All words appear in name (not necessarily as phrase)
- * - 60: Exact phrase match in producer
- * - 50: All words in producer
- * - 40: Exact phrase in any other single field
- * - 30: All words in any other single field
- * - 20: Words found across multiple fields (baseline match)
- */
-function calculateRelevanceScore(product: Product, queryLower: string, queryWords: string[]): number {
-  const nameLower = (product.name || '').toLowerCase();
-  const producerLower = (product.producer || '').toLowerCase();
+const database = new DatabaseService(':memory:');
+database.upsertProducts(searchableProducts);
 
-  // Check exact phrase match in name (highest priority)
-  if (nameLower.includes(queryLower)) {
-    return 100;
-  }
-
-  // Check all words in name
-  if (queryWords.every(word => nameLower.includes(word))) {
-    return 80;
-  }
-
-  // Check exact phrase in producer
-  if (producerLower.includes(queryLower)) {
-    return 60;
-  }
-
-  // Check all words in producer
-  if (queryWords.every(word => producerLower.includes(word))) {
-    return 50;
-  }
-
-  // Check other fields for exact phrase or all words in single field
-  const otherFields = [
-    product.country,
-    product.region,
-    product.type,
-    product.subtype,
-    product.description,
-    product.grapes,
-  ].filter(Boolean).map(f => f!.toLowerCase());
-
-  for (const field of otherFields) {
-    if (field.includes(queryLower)) {
-      return 40;
-    }
-    if (queryWords.every(word => field.includes(word))) {
-      return 30;
-    }
-  }
-
-  // Baseline: words found across multiple fields
-  return 20;
-}
-
-/**
- * Simulates the client-side text search filter with relevance scoring
- * from FirestoreService.searchProducts
- */
-function filterByQuery(products: Product[], query: string): Product[] {
-  const queryLower = query.toLowerCase();
-  const queryWords = queryLower.split(/\s+/).filter((w) => w.length > 0);
-
-  // Filter products that match all query words
-  const matchedProducts = products.filter((p) => {
-    // Combine all searchable fields into one string
-    const searchableText = [
-      p.name,
-      p.producer,
-      p.country,
-      p.region,
-      p.type,
-      p.subtype,
-      p.description,
-      p.grapes,
-    ]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase();
-
-    // All query words must be found somewhere in the searchable text
-    return queryWords.every((word) => searchableText.includes(word));
-  });
-
-  // Sort by relevance score (highest first), then by name for stable ordering
-  return matchedProducts
-    .map(p => ({ product: p, score: calculateRelevanceScore(p, queryLower, queryWords) }))
-    .sort((a, b) => {
-      if (b.score !== a.score) {
-        return b.score - a.score;
-      }
-      // Secondary sort by name for stable ordering
-      return a.product.name.localeCompare(b.product.name, 'fi');
-    })
-    .map(item => item.product);
-}
-
-/**
- * Simulates the Firestore field filters from FirestoreService.searchProducts
- */
-function filterByFields(products: Product[], filters: ProductSearchFilters): Product[] {
-  return products.filter((p) => {
-    if (filters.type && p.type !== filters.type) return false;
-    if (filters.country && p.country !== filters.country) return false;
-    if (filters.assortment && p.assortment !== filters.assortment) return false;
-    if (filters.specialGroup && p.specialGroup !== filters.specialGroup) return false;
-    if (filters.beerType && p.beerType !== filters.beerType) return false;
-    if (filters.isNew !== undefined && p.isNew !== filters.isNew) return false;
-    if (filters.minPrice !== undefined && p.price < filters.minPrice) return false;
-    if (filters.maxPrice !== undefined && p.price > filters.maxPrice) return false;
-    if (filters.minAlcohol !== undefined && p.alcoholPercentage < filters.minAlcohol) return false;
-    if (filters.maxAlcohol !== undefined && p.alcoholPercentage > filters.maxAlcohol) return false;
-    return true;
-  });
-}
-
-/**
- * Combined search function that matches FirestoreService.searchProducts behavior
- * Searches across 6000+ products to simulate real database
- */
 function searchProducts(filters: ProductSearchFilters): Product[] {
-  let results = filterByFields(searchableProducts, filters);
-  if (filters.query) {
-    results = filterByQuery(results, filters.query);
-  }
-  return results;
+  return database.searchProducts(filters, { limit: searchableProducts.length }).products;
 }
 
 describe('Product Search with Real Data', () => {

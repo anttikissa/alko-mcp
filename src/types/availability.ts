@@ -1,5 +1,3 @@
-import { Timestamp } from '@google-cloud/firestore';
-
 /**
  * Availability status
  */
@@ -17,7 +15,7 @@ export interface StoreAvailability {
   quantity: number | null; // Stock amount, null when only presence is known
   status: AvailabilityStatus;
   lastUpdated: string | null;  // From Alko - "17.11."
-  checkedAt: Timestamp;    // When we looked it up
+  checkedAt: string;    // When we looked it up
 }
 
 /**

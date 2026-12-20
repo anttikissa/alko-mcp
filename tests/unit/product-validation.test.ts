@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { validateProducts } from '../../src/utils/product-validation.js';
 
 describe('Product validation', () => {
@@ -36,8 +36,8 @@ describe('Product validation', () => {
           bitternessEBU: null,
           assortment: 'vakiovalikoima',
           isNew: false,
-          updatedAt: { toDate: () => new Date() } as never,
-          createdAt: { toDate: () => new Date() } as never,
+          updatedAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
         },
         {
           id: '',
@@ -70,8 +70,8 @@ describe('Product validation', () => {
           bitternessEBU: null,
           assortment: 'vakiovalikoima',
           isNew: false,
-          updatedAt: { toDate: () => new Date() } as never,
-          createdAt: { toDate: () => new Date() } as never,
+          updatedAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
         },
       ];
 
@@ -116,8 +116,8 @@ describe('Product validation', () => {
           bitternessEBU: null,
           assortment: 'vakiovalikoima',
           isNew: false,
-          updatedAt: { toDate: () => new Date() } as never,
-          createdAt: { toDate: () => new Date() } as never,
+          updatedAt: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
         },
       ];
 

@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { Timestamp } from '@google-cloud/firestore';
-import { getFirestoreService } from '../services/firestore.js';
+import { getDatabase } from '../services/database.js';
 import { getDataSyncService, ensureData } from '../services/data-sync.js';
 import { logger } from '../utils/logger.js';
 import type { Store } from '../types/index.js';
@@ -47,9 +46,7 @@ function isStoreDataStale(store: Store): boolean {
     return true;
   }
 
-  const updatedDate = store.updatedAt instanceof Timestamp
-    ? store.updatedAt.toDate()
-    : new Date(store.updatedAt as unknown as string);
+  const updatedDate = new Date(store.updatedAt);
 
   const today = new Date();
 
@@ -79,22 +76,22 @@ export async function getStoreHours(input: GetStoreHoursInput): Promise<{
   refreshed: boolean;
   refreshError: string | null;
 }> {
-  // Ensure seed data is loaded if Firestore is empty
+  // Ensure seed data is loaded if SQLite is empty
   await ensureData();
 
   logger.info('Getting store hours', { input });
 
-  const firestore = getFirestoreService();
+  const database = getDatabase();
 
   let stores: Store[];
 
   if (input.storeId) {
     // Get specific store by ID
-    const store = await firestore.getStore(input.storeId);
+    const store = await database.getStore(input.storeId);
     stores = store ? [store] : [];
   } else {
     // List stores with optional city filter
-    stores = await firestore.listStores(input.city, 200); // Get more to filter
+    stores = await database.listStores(input.city, 200); // Get more to filter
   }
 
   // Filter by store name if provided
@@ -117,10 +114,10 @@ export async function getStoreHours(input: GetStoreHoursInput): Promise<{
 
       // Re-fetch stores after refresh
       if (input.storeId) {
-        const store = await firestore.getStore(input.storeId);
+        const store = await database.getStore(input.storeId);
         stores = store ? [store] : [];
       } else {
-        stores = await firestore.listStores(input.city, 200);
+        stores = await database.listStores(input.city, 200);
       }
 
       // Re-apply name filter
@@ -145,9 +142,7 @@ export async function getStoreHours(input: GetStoreHoursInput): Promise<{
   if (stores.length > 0) {
     const oldestUpdate = stores.reduce((oldest, store) => {
       if (!store.updatedAt) return oldest;
-      const storeDate = store.updatedAt instanceof Timestamp
-        ? store.updatedAt.toDate()
-        : new Date(store.updatedAt as unknown as string);
+      const storeDate = new Date(store.updatedAt);
       if (!oldest || storeDate < oldest) return storeDate;
       return oldest;
     }, null as Date | null);

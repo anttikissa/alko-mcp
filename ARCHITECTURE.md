@@ -22,7 +22,7 @@ Alko MCP is a server that enables AI assistants (like Claude) to query the Finni
 │  └─────────────────────────────────────────────────────────────────┘   │
 │  ┌─────────────────────────────────────────────────────────────────┐   │
 │  │                        Services Layer                            │   │
-│  │  FirestoreService │ AlkoScraper │ DataSyncService │ CacheService│   │
+│  │  DatabaseService │ AlkoScraper │ DataSyncService │ CacheService│   │
 │  └─────────────────────────────────────────────────────────────────┘   │
 │  ┌─────────────────────────────────────────────────────────────────┐   │
 │  │                        Utilities Layer                           │   │
@@ -33,26 +33,15 @@ Alko MCP is a server that enables AI assistants (like Claude) to query the Finni
         ┌───────────────────────┼───────────────────────┐
         ▼                       ▼                       ▼
 ┌───────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│   Firestore   │     │    Alko.fi      │     │  Excel Price    │
-│   Database    │     │   (Playwright)  │     │     List        │
+│   SQLite   │     │    Alko.fi      │     │  Alko search    │
+│   Database    │     │   (Playwright)  │     │     API         │
 └───────────────┘     └─────────────────┘     └─────────────────┘
 ```
 
 ## Design Principles
 
 ### 1. Singleton Pattern for Shared Resources
-All services (Firestore, Scraper, Cache, DataSync) use the singleton pattern to ensure a single instance manages shared resources like database connections and browser instances.
-
-```typescript
-let firestoreService: FirestoreService | null = null;
-
-export function getFirestoreService(): FirestoreService {
-  if (!firestoreService) {
-    firestoreService = new FirestoreService();
-  }
-  return firestoreService;
-}
-```
+All services (SQLite, Scraper, Cache, DataSync) use the singleton pattern to ensure a single instance manages shared resources like database connections and browser instances.
 
 ### 2. Separation of Concerns
 - **Tools Layer**: Handles MCP protocol, input validation (via Zod schemas), and response formatting
@@ -74,7 +63,7 @@ The scraper uses Playwright with stealth techniques to ethically access public d
          │
          ▼
 ┌─────────────────┐     ┌─────────────────┐     ┌──────────┐
-│  LRU Memory     │────▶│   Firestore     │────▶│  Alko.fi │
+│  LRU Memory     │────▶│   SQLite     │────▶│  Alko.fi │
 │  Cache (fast)   │ miss│   (persistent)  │ miss│  Scraper │
 └─────────────────┘     └─────────────────┘     └──────────┘
     Products: 1hr           Products: ∞         On-demand
@@ -83,10 +72,10 @@ The scraper uses Playwright with stealth techniques to ethically access public d
 ```
 
 ### 5. Automatic Seed Data Loading
-On first query, if Firestore is empty, the system automatically loads bundled seed data (~12,000 products, ~360 stores) to ensure immediate usability.
+On first query, if SQLite is empty, the system automatically loads bundled seed data (~12,000 products, ~360 stores) to ensure immediate usability.
 
 ### 6. Compact JSON for LLM Efficiency
-Tool responses strip null values and convert Firestore Timestamps to ISO strings to minimize token usage.
+Tool responses strip null values and use timestamp strings to minimize token usage.
 
 ## Component Architecture
 
@@ -145,12 +134,12 @@ export async function searchProducts(input: SearchProductsInput) {
 
 ### Services Layer (`src/services/`)
 
-#### FirestoreService
-Handles all database operations with Firestore:
-- Product CRUD with batch upsert (500 per batch)
+#### DatabaseService
+Handles all database operations with SQLite:
+- Transactional product upserts
 - Text search with relevance scoring (client-side filtering)
 - Store management
-- Availability tracking
+- Vivino ratings
 - Sync log management
 
 **Relevance Scoring Algorithm:**
@@ -182,7 +171,7 @@ Playwright-based web scraper with stealth capabilities:
         ▼
 ┌───────────────┐     ┌───────────────┐     ┌───────────────┐
 │ Navigate to   │────▶│ Extract Data  │────▶│ Save to       │
-│ Product Page  │     │ (DOM parsing) │     │ Firestore     │
+│ Product Page  │     │ (DOM parsing) │     │ SQLite     │
 └───────────────┘     └───────────────┘     └───────────────┘
 ```
 
@@ -203,15 +192,15 @@ Orchestrates data synchronization:
         │
         ▼
 ┌───────────────┐     ┌───────────────┐     ┌───────────────┐
-│ Download      │────▶│ Parse Excel   │────▶│ Validate      │
-│ Price List    │     │ (xlsx lib)    │     │ Products      │
+│ Download      │────▶│ Read JSON     │────▶│ Validate      │
+│ Price List    │     │ (API)         │     │ Products      │
 └───────────────┘     └───────────────┘     └───────────────┘
                                                     │
         ┌───────────────────────────────────────────┘
         ▼
 ┌───────────────┐     ┌───────────────┐
 │ Batch Upsert  │────▶│ Log Sync      │
-│ to Firestore  │     │ Status        │
+│ to SQLite  │     │ Status        │
 └───────────────┘     └───────────────┘
 ```
 
@@ -309,19 +298,9 @@ interface StoreAvailability {
 }
 ```
 
-## Firestore Collections
+## SQLite tables
 
-```
-firestore/
-├── products/           # ~12,000 documents
-│   └── {productId}/    # Product data + enriched fields
-├── stores/             # ~360 documents
-│   └── {storeId}/      # Store info + hours
-├── availability/       # Dynamic, scraped on-demand
-│   └── {productId}_{storeId}/
-└── syncLogs/           # Sync operation history
-    └── {logId}/
-```
+`products`, `stores`, `syncLogs`, `vivinoRatings`
 
 ## Request Flow Examples
 
@@ -329,11 +308,10 @@ firestore/
 ```
 1. Client → search_products(query: "bordeaux red", maxPrice: 20)
 2. Tool validates input with Zod schema
-3. ensureData() checks if Firestore has data
+3. ensureData() checks if SQLite has data
 4. CacheService checks for cached results
-5. FirestoreService.searchProducts() executes:
-   - Fetches up to 15,000 products
-   - Filters client-side (Firestore lacks full-text search)
+5. DatabaseService.searchProducts() executes:
+   - Matches query terms against the search text prepared at sync time
    - Scores and ranks by relevance
    - Returns paginated results
 6. Results cached in LRU cache
@@ -343,17 +321,8 @@ firestore/
 ### Store Availability
 ```
 1. Client → get_availability(productId: "906458")
-2. Check memory cache → miss
-3. Check Firestore cache → miss or stale
-4. AlkoScraper.getProductAvailability():
-   - Establish session (visit homepage)
-   - Rate limit (2s + jitter)
-   - Navigate to product page
-   - Click availability panel
-   - Extract store stock from DOM
-5. Save to Firestore
-6. Cache in memory
-7. Return to client
+2. Read product metadata from SQLite
+3. Request current store and online stock from Alko
 ```
 
 ## Error Handling
@@ -377,7 +346,7 @@ Database Errors:
 Sync Errors:
 ├── Excel Download Failed → Log to syncLogs, return error
 ├── Parse Error → Skip invalid rows, log count
-└── Batch Write Failed → Retry current batch
+└── Batch Write Failed → Roll back transaction
 ```
 
 ## Configuration
@@ -388,8 +357,7 @@ Environment variables loaded via `src/config.ts`:
 |----------|---------|-------------|
 | `PORT` | 8080 | HTTP server port |
 | `NODE_ENV` | development | Environment mode |
-| `GOOGLE_CLOUD_PROJECT` | alko-mcp-dev (emulator) | GCP project ID |
-| `FIRESTORE_EMULATOR_HOST` | - | Use Firestore emulator |
+| `ALKO_DB` | `alko.sqlite` | SQLite file |
 | `SCRAPE_RATE_LIMIT_MS` | 2000 | Min delay between scrapes |
 | `SCRAPE_CACHE_TTL_MS` | 3600000 | Scrape cache TTL (1 hour) |
 
@@ -402,25 +370,8 @@ tests/
 │   ├── rate-limiter.test.ts # Timing logic
 │   └── search-products.test.ts  # 6000+ product fixtures
 └── integration/             # Tool handler tests
-    ├── tools.test.ts        # Mock Firestore
+    ├── tools.test.ts        # Mock SQLite
     └── store-hours.test.ts  # Opening hours logic
 ```
 
-Total: 97 tests covering parsing, search relevance, rate limiting, and tool handlers.
-
-## Deployment Considerations
-
-### Local Development
-```bash
-# Start Firestore emulator
-gcloud emulators firestore start --host-port=localhost:8081
-
-# Server auto-loads seed data on first query
-FIRESTORE_EMULATOR_HOST=localhost:8081 npm run dev
-```
-
-### Production
-- Deploy to Cloud Run or similar
-- Use real Firestore database
-- Set up scheduled sync (cron) for daily price list updates
-- Configure appropriate rate limits for scraping
+See [Self-hosting](LOCAL-SETUP.md).

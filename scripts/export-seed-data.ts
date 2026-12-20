@@ -1,17 +1,17 @@
-#!/usr/bin/env npx tsx
+#!/usr/bin/env bun
 
 /**
- * Export product and store data from Firestore to a JSON seed file.
+ * Export product and store data from SQLite to a JSON seed file.
  * Shows a diff of what changed compared to the previous export.
  *
  * Usage:
- *   FIRESTORE_EMULATOR_HOST=localhost:8081 npx tsx scripts/export-seed-data.ts
+ *   bun scripts/export-seed-data.ts
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
-import { getFirestoreService } from '../src/services/firestore.js';
+import { getDatabase } from '../src/services/database.js';
 import { config } from '../src/config.js';
 import type { Product, Store } from '../src/types/index.js';
 
@@ -19,7 +19,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SEED_FILE_PATH = path.join(__dirname, '..', 'data', 'seed-data.json');
 
 /**
- * Serializable version of Product (no Firestore Timestamps)
+ * Serializable version of Product (no timestamps)
  */
 interface SeedProduct {
   id: string;
@@ -62,7 +62,7 @@ interface SeedProduct {
 }
 
 /**
- * Serializable version of Store (no Firestore Timestamps)
+ * Serializable version of Store (no timestamps)
  */
 interface SeedStore {
   id: string;
@@ -89,7 +89,7 @@ interface SeedData {
 }
 
 /**
- * Convert Firestore Product to SeedProduct (strip Timestamps)
+ * Convert SQLite Product to SeedProduct (strip Timestamps)
  */
 function toSeedProduct(p: Product): SeedProduct {
   return {
@@ -134,7 +134,7 @@ function toSeedProduct(p: Product): SeedProduct {
 }
 
 /**
- * Convert Firestore Store to SeedStore (strip Timestamps)
+ * Convert SQLite Store to SeedStore (strip Timestamps)
  */
 function toSeedStore(s: Store): SeedStore {
   return {
@@ -460,19 +460,14 @@ function printDiff(diff: ReturnType<typeof calculateDiff>): void {
 }
 
 async function main() {
-  console.log('Exporting seed data from Firestore...\n');
+  console.log('Exporting seed data from SQLite...\n');
 
-  // Show connection info
-  const emulatorHost = process.env.FIRESTORE_EMULATOR_HOST;
-  console.log(`Firestore: ${emulatorHost ? `emulator @ ${emulatorHost}` : 'production'}`);
-  console.log(`Project: ${config.gcpProject}`);
-  console.log(`GOOGLE_CLOUD_PROJECT env: ${process.env.GOOGLE_CLOUD_PROJECT || '(not set, using default)'}\n`);
-
-  const firestore = getFirestoreService();
+  console.log(`Database: ${config.databasePath}`);
+  const database = getDatabase();
 
   // Fetch all products
   console.log('Fetching products...');
-  const productResult = await firestore.searchProducts({}, { limit: 15000 });
+  const productResult = await database.searchProducts({}, { limit: database.getProductCount() });
   const products = productResult.products.map(toSeedProduct);
 
   // Count products with enriched data
@@ -510,7 +505,7 @@ async function main() {
 
   // Fetch all stores
   console.log('Fetching stores...');
-  const stores = (await firestore.listStores(undefined, 1000)).map(toSeedStore);
+  const stores = (await database.listStores(undefined, Infinity)).map(toSeedStore);
   console.log(`  Found ${stores.length} stores`);
 
   // Sort for consistent ordering

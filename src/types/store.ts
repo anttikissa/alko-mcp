@@ -1,5 +1,3 @@
-import { Timestamp } from '@google-cloud/firestore';
-
 /**
  * Store opening hours for a single day
  */
@@ -11,7 +9,7 @@ export interface OpeningHours {
 }
 
 /**
- * Store entity stored in Firestore
+ * Store entity stored in SQLite
  */
 export interface Store {
   id: string;              // Store ID from URL (e.g., "2736")
@@ -29,7 +27,7 @@ export interface Store {
   outletType: 'store' | 'pickup';  // Full Alko shop, or a "Noutopiste" pickup point
   openingHoursToday: string | null;    // e.g., "9-20" or "SULJETTU"
   openingHoursTomorrow: string | null; // e.g., "9-18" or "SULJETTU"
-  updatedAt: Timestamp;
+  updatedAt: string;
 }
 
 /**

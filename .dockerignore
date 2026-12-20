@@ -22,17 +22,13 @@ dist
 tests
 coverage
 *.test.ts
-vitest.config.ts
 
 # Documentation (not needed at runtime)
 *.md
 !data/*.md
 
-# Scripts (not needed at runtime)
-scripts
-
-# Note: src and tsconfig.json are needed for the build stage
-# They are only used in the builder stage and not copied to final image
+*.sqlite*
+.run
 
 # Playwright cache (installed fresh in container)
 .playwright

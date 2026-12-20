@@ -5,8 +5,6 @@ export * from './seed-data.js';
 export * from './vivino.js';
 export * from './food-symbols.js';
 
-import { Timestamp } from '@google-cloud/firestore';
-
 /**
  * Sync log for tracking data synchronization
  */
@@ -18,8 +16,8 @@ export interface SyncLog {
   productsAdded: number;
   productsUpdated: number;
   errors: string[];
-  startedAt: Timestamp;
-  completedAt: Timestamp | null;
+  startedAt: string;
+  completedAt: string | null;
   sourceUrl: string;
 }
 
@@ -30,16 +28,12 @@ export interface AppConfig {
   port: number;
   host: string;
   nodeEnv: 'development' | 'production' | 'test';
-  gcpProject: string | null;
-  firestoreDatabase: string;
+  databasePath: string;
   alkoProductApiUrl: string;
   alkoStoresApiUrl: string;
   alkoAvailabilityApiUrl: string;
   scrapeRateLimitMs: number;
   scrapeCacheTtlMs: number;
   syncCronSchedule: string;
-  /** API token for HTTP authentication. Required in Cloud Run, optional locally. */
   apiToken: string | undefined;
-  /** True when running in Cloud Run (K_SERVICE is set) */
-  isCloudRun: boolean;
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getFirestoreService } from '../services/firestore.js';
+import { getDatabase } from '../services/database.js';
 import { getCacheService } from '../services/cache.js';
 import { ensureData } from '../services/data-sync.js';
 import { fetchProductIds, fetchRegionIds, type ApiFilter } from '../services/alko-api.js';
@@ -55,13 +55,13 @@ export type SearchProductsInput = z.infer<typeof searchProductsSchema>;
  * Search products in the Alko catalog
  */
 export async function searchProducts(input: SearchProductsInput) {
-  // Ensure seed data is loaded if Firestore is empty
+  // Ensure seed data is loaded if SQLite is empty
   await ensureData();
 
   logger.info('Searching products', { input });
 
   const cache = getCacheService();
-  const firestore = getFirestoreService();
+  const database = getDatabase();
 
   // Build filters
   const filters: ProductSearchFilters = {
@@ -104,7 +104,7 @@ export async function searchProducts(input: SearchProductsInput) {
     offset: input.offset,
   };
 
-  // Store stock and regions need the live catalog: Firestore holds the product
+  // Store stock and regions need the live catalog: SQLite holds the product
   // data, but which store has what changes daily, and regions are not a
   // product field.
   const live: ApiFilter[] = [];
@@ -122,8 +122,8 @@ export async function searchProducts(input: SearchProductsInput) {
     return { ...cached, fromCache: true };
   }
 
-  // Query Firestore
-  const result = await firestore.searchProducts(filters, options);
+  // Query SQLite
+  const result = await database.searchProducts(filters, options);
 
   // Cache the results
   cache.setSearchResults(cacheKey, result);

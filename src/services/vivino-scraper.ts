@@ -2,7 +2,7 @@ import { chromium, Browser, BrowserContext, Page } from 'playwright';
 import { LRUCache } from 'lru-cache';
 import { logger } from '../utils/logger.js';
 import { RateLimiter, ExponentialBackoff } from '../utils/rate-limiter.js';
-import { getFirestoreService } from './firestore.js';
+import { getDatabase } from './database.js';
 import type { VivinoRating, VivinoRatingResult } from '../types/vivino.js';
 
 /**
@@ -28,7 +28,7 @@ export function detectVivinoBlock(pageContent: string): string | null {
 /**
  * Vivino website scraper for wine ratings
  * Uses Playwright to fetch rating data from wine pages
- * Caches results in Firestore (7 days) with in-memory L1 cache (1 hour)
+ * Caches results in SQLite (7 days) with in-memory L1 cache (1 hour)
  */
 export class VivinoScraper {
   private browser: Browser | null = null;
@@ -91,7 +91,7 @@ export class VivinoScraper {
   }
 
   /**
-   * Check cache for a rating (memory first, then Firestore)
+   * Check cache for a rating (memory first, then SQLite)
    */
   private async getCachedRating(cacheKey: string): Promise<VivinoRatingResult | null> {
     // L1: Check in-memory cache first
@@ -101,12 +101,12 @@ export class VivinoScraper {
       return { ...memoryCached, fromCache: true };
     }
 
-    // L2: Check Firestore cache
+    // L2: Check SQLite cache
     try {
-      const firestore = getFirestoreService();
-      const storedRating = await firestore.getVivinoRating(cacheKey);
+      const database = getDatabase();
+      const storedRating = await database.getVivinoRating(cacheKey);
       if (storedRating) {
-        logger.debug(`Firestore cache hit for: ${cacheKey}`);
+        logger.debug(`SQLite cache hit for: ${cacheKey}`);
         const result: VivinoRatingResult = {
           found: true,
           rating: {
@@ -115,7 +115,7 @@ export class VivinoScraper {
             averageRating: storedRating.averageRating,
             ratingsCount: storedRating.ratingsCount,
             vivinoUrl: storedRating.vivinoUrl,
-            fetchedAt: storedRating.fetchedAt.toDate(),
+            fetchedAt: new Date(storedRating.fetchedAt),
           },
           error: null,
           fromCache: true,
@@ -125,7 +125,7 @@ export class VivinoScraper {
         return result;
       }
     } catch (error) {
-      logger.warn('Failed to check Firestore cache', { error });
+      logger.warn('Failed to check SQLite cache', { error });
       // Continue without cache
     }
 
@@ -139,20 +139,20 @@ export class VivinoScraper {
     // Store in L1 memory cache
     this.memoryCache.set(cacheKey, result);
 
-    // Store in L2 Firestore cache (only for successful ratings)
+    // Store in L2 SQLite cache (only for successful ratings)
     if (result.found && result.rating) {
       try {
-        const firestore = getFirestoreService();
-        await firestore.setVivinoRating(cacheKey, {
+        const database = getDatabase();
+        await database.setVivinoRating(cacheKey, {
           wineName: result.rating.wineName,
           winery: result.rating.winery,
           averageRating: result.rating.averageRating,
           ratingsCount: result.rating.ratingsCount,
           vivinoUrl: result.rating.vivinoUrl,
         });
-        logger.debug(`Stored Vivino rating in Firestore cache: ${cacheKey}`);
+        logger.debug(`Stored Vivino rating in SQLite cache: ${cacheKey}`);
       } catch (error) {
-        logger.warn('Failed to store rating in Firestore cache', { error });
+        logger.warn('Failed to store rating in SQLite cache', { error });
         // Continue without persisting - in-memory cache still works
       }
     }
@@ -165,7 +165,7 @@ export class VivinoScraper {
     // Create cache key from wine name and winery
     const cacheKey = `${wineName}|${winery || ''}`.toLowerCase();
 
-    // Check cache first (memory + Firestore)
+    // Check cache first (memory + SQLite)
     const cached = await this.getCachedRating(cacheKey);
     if (cached) {
       return cached;
@@ -247,7 +247,7 @@ export class VivinoScraper {
           error: null,
           fromCache: false,
         };
-        // Cache "not found" in memory only (don't persist to Firestore)
+        // Cache "not found" in memory only (don't persist to SQLite)
         this.memoryCache.set(cacheKey, result);
         return result;
       }
@@ -361,7 +361,7 @@ export class VivinoScraper {
         fromCache: false,
       };
 
-      // Cache the result (memory + Firestore)
+      // Cache the result (memory + SQLite)
       await this.cacheRating(cacheKey, result);
 
       this.backoff.reset();
@@ -392,7 +392,7 @@ export class VivinoScraper {
     // Use URL as cache key
     const cacheKey = vivinoUrl.toLowerCase();
 
-    // Check cache first (memory + Firestore)
+    // Check cache first (memory + SQLite)
     const cached = await this.getCachedRating(cacheKey);
     if (cached) {
       return cached;
@@ -514,7 +514,7 @@ export class VivinoScraper {
         fromCache: false,
       };
 
-      // Cache the result (memory + Firestore)
+      // Cache the result (memory + SQLite)
       await this.cacheRating(cacheKey, result);
       this.backoff.reset();
 

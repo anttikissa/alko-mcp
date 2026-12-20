@@ -6,8 +6,7 @@ MCP (Model Context Protocol) server for querying the Alko.fi alcohol product cat
 
 ## Requirements
 
-- Node.js 24+
-- Google Cloud Firestore (or emulator for local dev)
+- Bun 1.4.4+ with built-in SQLite
 - Playwright (only for product-page detail scraping; the catalog, stores and
   availability all come from Alko's own JSON APIs)
 
@@ -28,7 +27,7 @@ alko-mcp/
 │   │   └── get-sync-status.ts
 │   ├── services/
 │   │   ├── alko-api.ts     # Alko.fi JSON APIs: catalog, stores, availability
-│   │   ├── firestore.ts    # Firestore database operations
+│   │   ├── database.ts    # SQLite database operations
 │   │   ├── scraper.ts      # Playwright scraper for product-page details
 │   │   ├── cache.ts        # LRU cache for search results
 │   │   └── data-sync.ts    # Product and store sync orchestration
@@ -43,12 +42,12 @@ alko-mcp/
 │   ├── sync-stores.ts      # Sync stores from the Alko store API
 │   └── export-seed-data.ts # Export to seed file with diff
 ├── data/
-│   └── seed-data.json      # Bundled seed data (auto-loaded if Firestore empty)
+│   └── seed-data.json      # Bundled seed data (auto-loaded if SQLite empty)
 ├── tests/
 │   ├── unit/               # Unit tests (alko-api, rate-limiter, search-products)
 │   ├── integration/        # Integration tests (tools, store-hours)
 │   └── fixtures/           # Test data (6000+ products)
-└── dist/                   # Compiled JavaScript output
+
 ```
 
 ## Available MCP Tools
@@ -83,7 +82,7 @@ Get detailed information about a specific product.
   - `foodPairings`: Array of food pairing symbols (e.g., "seurustelujuoma", "tulinen ruoka")
   - `certificates`: Array of certification labels (e.g., "Luomu", "Vegaaneille soveltuva tuote", "Työolot", "Tuotanto", "Viljely")
   - `ingredients`: Producer declared ingredients (Tuottajan ilmoittamat ainesosat)
-  - Enriched data is cached to Firestore after first scrape
+  - Enriched data is cached to SQLite after first scrape
 
 ### 3. `get_recommendations`
 Get product recommendations based on criteria. Uses Alko's official food pairing data when `foodPairing` is specified.
@@ -179,7 +178,7 @@ Get Vivino wine rating for a product. Searches Vivino.com and scrapes rating dat
 
 **Caching:** Vivino ratings use two-tier caching:
 - **L1 (memory):** 1 hour TTL for fast repeated lookups within a session
-- **L2 (Firestore):** Persistent cache (no expiration)
+- **L2 (SQLite):** Persistent cache (no expiration)
 
 **Notes:**
 - This tool is separate from Alko data and scrapes Vivino.com directly
@@ -193,13 +192,13 @@ browser - but they do refuse requests without a browser-shaped `User-Agent`.
 
 ### Product Catalog
 - **Source:** `POST https://www.alko.fi/api/search/product?lang=fi` (Azure Cognitive Search; OData response with `@odata.count` and `value`)
-- **Sync command:** `npm run sync-data`
+- **Sync command:** `bun run sync-data`
 - **Contains:** ~11,000 products with price, alcohol %, origin, type, taste description
 - **Not exposed:** producer and EAN, which the old Excel price list had
 
 ### Store List
 - **Source:** `GET https://www.alko.fi/api/stores` → `{ data: [...], totalAmount: N }`
-- **Sync command:** `npm run sync-stores`
+- **Sync command:** `bun run sync-stores`
 - **Contains:** 458 outlets - 359 shops and 99 "Noutopiste" pickup points - with:
   - Name, address, city, postal code, coordinates
   - Eleven days of dated opening hours
@@ -229,9 +228,9 @@ stealth mode to get past Alko.fi's Incapsula bot protection:
 Both remaining scrapes still target pre-migration URLs (`/tuotteet/{id}` with no
 `/fi` prefix) and are unverified against the current site.
 
-## Database (Firestore)
+## Database (SQLite)
 
-Collections:
+Tables:
 - `products` - Product catalog (keyed by product ID)
 - `stores` - Store information (keyed by store ID)
 - `syncLogs` - Sync operation history
@@ -239,88 +238,24 @@ Collections:
 Availability is no longer stored: it is one live API request, and cached stock
 is worse than none.
 
-### Local Development
-Use Firestore emulator. Seed data is automatically loaded on first query if empty.
-
-```bash
-# Step 1: Start emulator (keep running)
-gcloud emulators firestore start --host-port=localhost:8081
-
-# Step 2: Start Claude Desktop (uses config below)
-# Seed data (~11,000 products) is auto-loaded on first tool call
-```
-
-#### Optional: Manual Data Sync
-
-```bash
-export FIRESTORE_EMULATOR_HOST=localhost:8081
-npm run sync-data    # Sync fresh products from the search API
-npm run sync-stores  # Sync fresh stores from the store API
-npm run export-seed  # Export to seed file (shows diff)
-```
-
-Note: `GOOGLE_CLOUD_PROJECT` defaults to `alko-mcp-dev` when `FIRESTORE_EMULATOR_HOST` is set.
-
+See [Self-hosting](LOCAL-SETUP.md).
 ## Configuration
 
 Environment variables:
-- `GOOGLE_CLOUD_PROJECT` - GCP project ID (defaults to `alko-mcp-dev` when emulator is used)
-- `FIRESTORE_EMULATOR_HOST` - For local development (e.g., "localhost:8081")
+- `ALKO_DB` - SQLite file (default: `alko.sqlite` in the project directory)
 - `LOG_LEVEL` - Pino log level (default: "info")
 - `MCP_TRANSPORT` - "stdio" (default) or "http"
 - `PORT` - HTTP server port (default: 8080)
 - `API_TOKEN` - Bearer token for HTTP authentication. If set, all requests (except `/health`) require `Authorization: Bearer <token>` header. If not set, no authentication required (local dev mode).
 
-**Auto-detected:**
-- `K_SERVICE` - Set by Cloud Run. Used to detect production environment (`config.isCloudRun`).
-
-## Claude Desktop Configuration
-
-### Local Development (stdio transport)
-
-Config file: `~/Library/Application Support/Claude/claude_desktop_config.json`
-
-```json
-{
-  "mcpServers": {
-    "alko": {
-      "command": "node",
-      "args": ["/path/to/alko-mcp/dist/server.js"],
-      "env": {
-        "FIRESTORE_EMULATOR_HOST": "localhost:8081"
-      }
-    }
-  }
-}
-```
-
-### Production (HTTP transport)
-
-For remote Cloud Run deployment (no authentication required):
-
-```json
-{
-  "mcpServers": {
-    "alko": {
-      "url": "https://YOUR-CLOUD-RUN-URL.run.app/mcp",
-      "transport": "streamable-http"
-    }
-  }
-}
-```
-
-**Note:** The production endpoint is public for compatibility with ChatGPT and other MCP clients that don't support custom authentication headers. See DEPLOYMENT.md for API token authentication if needed.
-
 ## Development Commands
 
 ```bash
-npm run build        # Compile TypeScript
-npm run dev          # Run with tsx watch mode
-npm run test         # Run tests in watch mode
-npm run test:run     # Run tests once (273 tests)
-npm run typecheck    # Type check without emitting
-npm run sync-data    # Sync products from the search API
-npm run sync-stores  # Sync stores from the store API
+bun run dev
+bun run test:run
+bun run typecheck    # Type check without emitting
+bun run sync-data    # Sync products from the search API
+bun run sync-stores  # Sync stores from the store API
 ```
 
 ## Logging
@@ -339,7 +274,7 @@ View logs: `tail -f /tmp/alko-mcp.log`
 
 3. **Cache immutability:** When filtering cached results, always create copies to avoid mutating the LRU cache.
 
-4. **Product search with relevance scoring:** For text queries, fetches up to 15,000 products and filters client-side (Firestore doesn't support full-text search). Multi-word queries match ALL words across name, producer, country, region, type, subtype, description, and grapes fields. Results are ranked by relevance:
+4. **Product search with relevance scoring:** SQLite searches text prepared at sync time. Multi-word queries match ALL words across name, producer, country, region, type, subtype, description, and grapes fields. Results are ranked by relevance:
    - Score 100: Exact phrase match in name (e.g., "Suomi Viina" finds product named "Suomi Viina" first)
    - Score 80: All words in name (not as phrase)
    - Score 60: Exact phrase in producer
@@ -356,9 +291,9 @@ View logs: `tail -f /tmp/alko-mcp.log`
 
 8. **City matching is case-insensitive:** The store API reports cities in mixed case ("Helsinki"), older seed data in uppercase; queries work with any case either way.
 
-9. **Enriched data caching:** When `includeEnrichedData=true`, scraped data is persisted to Firestore to avoid re-scraping.
+9. **Enriched data caching:** When `includeEnrichedData=true`, scraped data is persisted to SQLite to avoid re-scraping.
 
-10. **Automatic seed data loading:** On first tool call, if Firestore is empty, bundled seed data from `data/seed-data.json` is automatically loaded. This eliminates the need for manual `npm run sync-data` after starting the emulator.
+10. **Automatic seed data loading:** On first tool call, if SQLite is empty, bundled seed data from `data/seed-data.json` is automatically loaded.
 
 11. **Alko.fi backend:** Next.js App Router in front of Contentful, since the migration off Intershop Commerce Suite. Every `/INTERSHOP/` URL is gone, page URLs now carry a `/fi` prefix, and **the 404 page is served with HTTP 200** - so `response.ok` proves nothing and the content type has to be checked too.
 
@@ -368,17 +303,17 @@ View logs: `tail -f /tmp/alko-mcp.log`
 
 12. **MCP Tool Annotations:** All tools include MCP spec annotations for better client behavior:
     - `title`: Human-readable name displayed in tool lists
-    - `readOnlyHint`: True for read-only tools, false for `sync_products` which writes to Firestore
+    - `readOnlyHint`: True for read-only tools, false for `sync_products` which writes to SQLite
     - `idempotentHint`: True for all tools (safe to retry)
     - `openWorldHint`: True for tools that scrape external sites (alko.fi, vivino.com), false for local-only tools
 
 ## Testing
 
 - **Unit tests:** `tests/unit/` - Alko API mapping, paging and availability (against a stubbed fetch), product validation, rate limiter, search products with relevance scoring, scraper regex parsing, Vivino scraper parsing
-- **Integration tests:** `tests/integration/` - Tool handlers with mock Firestore, store hours stale data detection
+- **Integration tests:** `tests/integration/` - Tool handlers with mock SQLite, store hours stale data detection
 - **Test fixtures:** `tests/fixtures/products.ts` - Real product data (36 products) + 6000 generated products
 
-Run with: `npm run test:run` (273 tests total)
+Run with: `bun run test:run`
 
 Nothing here talks to Alko. That is why the catalog sync could stay broken for
 months with a green suite: `tests/unit/alko-api.test.ts` now pins the response

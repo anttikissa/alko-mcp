@@ -1,6 +1,5 @@
 import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
-import { Timestamp } from '@google-cloud/firestore';
 import type { Product, Store, StoreAvailability } from '../types/index.js';
 
 /**
@@ -106,7 +105,7 @@ function vintage(name: string): number | null {
 }
 
 function toProduct(raw: AlkoApiProduct): Product {
-  const now = Timestamp.now();
+  const now = new Date().toISOString();
   const volume = typeof raw.volume === 'number' ? raw.volume : 0;
   const groups = raw.productGroupName;
 
@@ -307,7 +306,7 @@ function toStore(raw: AlkoApiStore): Store {
     outletType: isPickup ? 'pickup' : 'store',
     openingHoursToday: hoursOn(raw.openHours, helsinkiDate()),
     openingHoursTomorrow: hoursOn(raw.openHours, helsinkiDate(1)),
-    updatedAt: Timestamp.now(),
+    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -471,7 +470,7 @@ export function parseAvailabilityApiResponse(
     return [];
   }
 
-  const checkedAt = Timestamp.now();
+  const checkedAt = new Date().toISOString();
 
   return apiData
     .filter((item) => item.count > 0)

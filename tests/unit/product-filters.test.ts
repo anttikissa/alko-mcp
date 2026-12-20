@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'bun:test';
 import { matchesClientFilters } from '../../src/services/product-filters.js';
 import type { Product } from '../../src/types/index.js';
 

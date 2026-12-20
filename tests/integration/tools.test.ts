@@ -1,16 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, mock, beforeEach } from 'bun:test';
 import type { Product, ProductSearchResult } from '../../src/types/index.js';
 
-// Mock the firestore service before importing tools
-vi.mock('../../src/services/firestore.js', () => ({
-  getFirestoreService: vi.fn(() => mockFirestoreService),
+// Mock the database service before importing tools
+mock.module('../../src/services/database.js', () => ({
+  getDatabase: vi.fn(() => mockDatabaseService),
 }));
 
-vi.mock('../../src/services/cache.js', () => ({
+mock.module('../../src/services/cache.js', () => ({
   getCacheService: vi.fn(() => mockCacheService),
 }));
 
-vi.mock('../../src/services/scraper.js', () => ({
+mock.module('../../src/services/scraper.js', () => ({
   getAlkoScraper: vi.fn(() => mockScraperService),
 }));
 
@@ -54,8 +54,8 @@ const mockProducts: Product[] = [
     bitternessEBU: null,
     assortment: 'vakiovalikoima',
     isNew: false,
-    updatedAt: { toDate: () => new Date() } as never,
-    createdAt: { toDate: () => new Date() } as never,
+    updatedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
   },
   {
     id: '123456',
@@ -96,8 +96,8 @@ const mockProducts: Product[] = [
     bitternessEBU: null,
     assortment: 'vakiovalikoima',
     isNew: false,
-    updatedAt: { toDate: () => new Date() } as never,
-    createdAt: { toDate: () => new Date() } as never,
+    updatedAt: new Date().toISOString(),
+    createdAt: new Date().toISOString(),
   },
 ];
 
@@ -126,7 +126,7 @@ const mockEnrichedData = {
   smokinessLabel: null,
 };
 
-const mockFirestoreService = {
+const mockDatabaseService = {
   searchProducts: vi.fn(),
   getProduct: vi.fn(),
   getProductCount: vi.fn().mockResolvedValue(1000), // Mock non-empty database
@@ -145,8 +145,8 @@ const mockCacheService = {
 };
 
 // Import after mocking
-import { searchProducts } from '../../src/tools/search-products.js';
-import { getProduct } from '../../src/tools/get-product.js';
+const { searchProducts } = await import('../../src/tools/search-products.js');
+const { getProduct } = await import('../../src/tools/get-product.js');
 
 describe('MCP Tools', () => {
   beforeEach(() => {
@@ -162,13 +162,13 @@ describe('MCP Tools', () => {
         offset: 0,
         hasMore: false,
       };
-      mockFirestoreService.searchProducts.mockResolvedValue(searchResult);
+      mockDatabaseService.searchProducts.mockResolvedValue(searchResult);
 
       const result = await searchProducts({ query: 'barolo', limit: 10 });
 
       expect(result.products).toHaveLength(1);
       expect(result.products[0].name).toBe('Barolo Classico 2019');
-      expect(mockFirestoreService.searchProducts).toHaveBeenCalled();
+      expect(mockDatabaseService.searchProducts).toHaveBeenCalled();
     });
 
     it('should search products with type and country filters', async () => {
@@ -179,7 +179,7 @@ describe('MCP Tools', () => {
         offset: 0,
         hasMore: false,
       };
-      mockFirestoreService.searchProducts.mockResolvedValue(searchResult);
+      mockDatabaseService.searchProducts.mockResolvedValue(searchResult);
 
       const result = await searchProducts({
         type: 'punaviinit',
@@ -187,7 +187,7 @@ describe('MCP Tools', () => {
         limit: 10,
       });
 
-      expect(mockFirestoreService.searchProducts).toHaveBeenCalledWith(
+      expect(mockDatabaseService.searchProducts).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'punaviinit',
           country: 'Italia',
@@ -204,7 +204,7 @@ describe('MCP Tools', () => {
         offset: 0,
         hasMore: false,
       };
-      mockFirestoreService.searchProducts.mockResolvedValue(searchResult);
+      mockDatabaseService.searchProducts.mockResolvedValue(searchResult);
 
       const result = await searchProducts({
         minPrice: 10,
@@ -212,7 +212,7 @@ describe('MCP Tools', () => {
         limit: 10,
       });
 
-      expect(mockFirestoreService.searchProducts).toHaveBeenCalledWith(
+      expect(mockDatabaseService.searchProducts).toHaveBeenCalledWith(
         expect.objectContaining({
           minPrice: 10,
           maxPrice: 20,
@@ -229,7 +229,7 @@ describe('MCP Tools', () => {
         offset: 0,
         hasMore: false,
       };
-      mockFirestoreService.searchProducts.mockResolvedValue(searchResult);
+      mockDatabaseService.searchProducts.mockResolvedValue(searchResult);
 
       const result = await searchProducts({ limit: 10 });
 
@@ -247,7 +247,7 @@ describe('MCP Tools', () => {
         offset: 0,
         hasMore: false,
       };
-      mockFirestoreService.searchProducts.mockResolvedValue(searchResult);
+      mockDatabaseService.searchProducts.mockResolvedValue(searchResult);
 
       const result = await searchProducts({ limit: 10 });
 
@@ -258,7 +258,7 @@ describe('MCP Tools', () => {
 
   describe('getProduct', () => {
     it('should get product by ID', async () => {
-      mockFirestoreService.getProduct.mockResolvedValue(mockProducts[0]);
+      mockDatabaseService.getProduct.mockResolvedValue(mockProducts[0]);
 
       const result = await getProduct({ productId: '906458' });
 
@@ -268,7 +268,7 @@ describe('MCP Tools', () => {
     });
 
     it('should return null for non-existent product', async () => {
-      mockFirestoreService.getProduct.mockResolvedValue(null);
+      mockDatabaseService.getProduct.mockResolvedValue(null);
 
       const result = await getProduct({ productId: 'nonexistent' });
 
@@ -277,19 +277,19 @@ describe('MCP Tools', () => {
   });
 
   describe('getProduct - Enriched Data (BUG FIXES)', () => {
-    it('should scrape and persist enriched data to Firestore when includeEnrichedData is true', async () => {
-      // Bug: Enriched data was only cached in memory, not persisted to Firestore
-      mockFirestoreService.getProduct.mockResolvedValue(mockProducts[0]); // No enriched data
+    it('should scrape and persist enriched data to SQLite when includeEnrichedData is true', async () => {
+      // Bug: Enriched data was only cached in memory, not persisted to SQLite
+      mockDatabaseService.getProduct.mockResolvedValue(mockProducts[0]); // No enriched data
       mockScraperService.scrapeProductDetails.mockResolvedValue(mockEnrichedData);
-      mockFirestoreService.updateProduct.mockResolvedValue(undefined);
+      mockDatabaseService.updateProduct.mockResolvedValue(undefined);
 
       const result = await getProduct({ productId: '906458', includeEnrichedData: true });
 
       // Should have called scraper
       expect(mockScraperService.scrapeProductDetails).toHaveBeenCalledWith('906458');
 
-      // Should persist to Firestore
-      expect(mockFirestoreService.updateProduct).toHaveBeenCalledWith('906458', {
+      // Should persist to SQLite
+      expect(mockDatabaseService.updateProduct).toHaveBeenCalledWith('906458', {
         tasteProfile: mockEnrichedData.tasteProfile,
         usageTips: mockEnrichedData.usageTips,
         servingSuggestion: mockEnrichedData.servingSuggestion,
@@ -308,17 +308,17 @@ describe('MCP Tools', () => {
       expect(result?.ingredients).toBe(mockEnrichedData.ingredients);
     });
 
-    it('should skip scraping when product already has enriched data in Firestore', async () => {
+    it('should skip scraping when product already has enriched data in SQLite', async () => {
       // Bug: Was re-scraping even when enriched data already existed
-      mockFirestoreService.getProduct.mockResolvedValue(mockProductWithEnrichedData);
+      mockDatabaseService.getProduct.mockResolvedValue(mockProductWithEnrichedData);
 
       const result = await getProduct({ productId: '004246', includeEnrichedData: true });
 
       // Should NOT call scraper since data already exists
       expect(mockScraperService.scrapeProductDetails).not.toHaveBeenCalled();
 
-      // Should NOT update Firestore
-      expect(mockFirestoreService.updateProduct).not.toHaveBeenCalled();
+      // Should NOT update SQLite
+      expect(mockDatabaseService.updateProduct).not.toHaveBeenCalled();
 
       // Result should still have the existing enriched data
       expect(result?.tasteProfile).toBe(mockProductWithEnrichedData.tasteProfile);
@@ -326,7 +326,7 @@ describe('MCP Tools', () => {
     });
 
     it('should not scrape when includeEnrichedData is false', async () => {
-      mockFirestoreService.getProduct.mockResolvedValue(mockProducts[0]);
+      mockDatabaseService.getProduct.mockResolvedValue(mockProducts[0]);
 
       await getProduct({ productId: '906458', includeEnrichedData: false });
 
@@ -334,7 +334,7 @@ describe('MCP Tools', () => {
     });
 
     it('should return base product when scraping fails', async () => {
-      mockFirestoreService.getProduct.mockResolvedValue(mockProducts[0]);
+      mockDatabaseService.getProduct.mockResolvedValue(mockProducts[0]);
       mockScraperService.scrapeProductDetails.mockRejectedValue(new Error('Scrape failed'));
 
       const result = await getProduct({ productId: '906458', includeEnrichedData: true });
@@ -357,7 +357,7 @@ describe('MCP Tools', () => {
         foodPairings: null,
         ingredients: 'Vesi, alkoholi, aromit',
       };
-      mockFirestoreService.getProduct.mockResolvedValue(productWithOnlyIngredients);
+      mockDatabaseService.getProduct.mockResolvedValue(productWithOnlyIngredients);
 
       const result = await getProduct({ productId: '555555', includeEnrichedData: true });
 
