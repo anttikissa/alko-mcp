@@ -136,6 +136,13 @@ describe('fetchAllProducts', () => {
     expect(product.type).toBe('punaviinit');
   });
 
+  it('uses the dedicated beer style even when the group only says beer', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      '@odata.count': 1, value: [productRow({ productGroupName: ['oluet'], beerStyleName: ['ipa'] })],
+    }));
+    expect((await fetchAllProducts())[0].beerType).toBe('ipa');
+  });
+
   it('recognises beer styles as a beer type', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ '@odata.count': 1, value: [productRow({ productGroupName: ['oluet', 'IPA'] })] })
@@ -262,6 +269,14 @@ describe('fetchAllStores', () => {
     // as SULJETTU.
     expect(store.openingHoursToday).toBe('9-21');
     expect(store.openingHoursTomorrow).toBe('SULJETTU');
+  });
+
+  it('applies holiday exceptions to both dated and relative hours', async () => {
+    const openHoursException = [{ date: '2026-09-03', hours: 'kiinni' }];
+    fetchMock.mockResolvedValue(jsonResponse({ data: [storeRow({ openHoursException })] }));
+    const [store] = await fetchAllStores();
+    expect(store.openingHoursToday).toBe('SULJETTU');
+    expect(store.weeklyHours).toContainEqual({ date: '2026-09-03', hours: 'SULJETTU' });
   });
 
   it('leaves hours null for a day the API does not cover', async () => {

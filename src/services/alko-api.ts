@@ -11,7 +11,7 @@ import type { Product, Store, StoreAvailability } from '../types/index.js';
  */
 
 /** Alko blocks requests that arrive without a browser-shaped User-Agent. */
-const BROWSER_USER_AGENT =
+export const BROWSER_USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36';
 
 const PAGE_SIZE = 1000;
@@ -41,6 +41,7 @@ interface AlkoApiProduct {
   packageSizes?: string[];
   packageTypes?: string[];
   productGroupName?: string[];
+  beerStyleName?: string[];
   selectionTypes?: string[];
   tasteStyles?: string[];
   foodSymbolId?: string[];
@@ -126,7 +127,7 @@ function toProduct(raw: AlkoApiProduct): Product {
     type: productType(groups),
     subtype: firstLabel(raw.tasteStyles),
     specialGroup: null,
-    beerType: beerType(groups),
+    beerType: firstLabel(raw.beerStyleName) ?? beerType(groups),
     sortCode: 0,
 
     country: raw.countryName ?? '',
@@ -300,6 +301,8 @@ interface AlkoApiStore {
   postOffice: string;
   city: string;
   openHours?: Array<{ hours: string; date: string }>;
+  openHoursException?: AlkoApiStore['openHours'];
+  unobstructured?: string;
   /** "1" for an Alko store, "2" for a pickup point (Noutopiste). */
   outletType: string;
   longitude: number;
@@ -318,17 +321,22 @@ function normalizeHours(hours: string | undefined): string | null {
 }
 
 /** Local date in Helsinki as YYYY-MM-DD, to match the API's date keys. */
-function helsinkiDate(offsetDays = 0): string {
-  const when = new Date(Date.now() + offsetDays * 24 * 60 * 60 * 1000);
-  return when.toLocaleDateString('sv-SE', { timeZone: 'Europe/Helsinki' });
+const localDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Helsinki' });
+export function helsinkiDate(when = new Date()): string {
+  return localDate.format(when);
 }
 
-function hoursOn(rows: AlkoApiStore['openHours'], date: string): string | null {
-  return normalizeHours(rows?.find((row) => row.date === date)?.hours);
+function schedule(rows: AlkoApiStore['openHours']) {
+  return (rows ?? []).map(({ date, hours }) => ({ date, hours: normalizeHours(hours) }));
 }
 
 function toStore(raw: AlkoApiStore): Store {
   const isPickup = raw.outletType === '2';
+  const holidayExceptions = schedule(raw.openHoursException);
+  const weeklyHours = schedule(raw.openHours).map(day => holidayExceptions.find(h => h.date === day.date) ?? day);
+  const today = helsinkiDate();
+  const tomorrow = new Date(Date.parse(today) + 86400000).toISOString().slice(0, 10);
+  const hoursOn = (date: string) => [...holidayExceptions, ...weeklyHours].find(h => h.date === date)?.hours ?? null;
 
   return {
     id: String(raw.id),
@@ -346,14 +354,17 @@ function toStore(raw: AlkoApiStore): Store {
     phone: null,
     email: null,
     outletType: isPickup ? 'pickup' : 'store',
-    openingHoursToday: hoursOn(raw.openHours, helsinkiDate()),
-    openingHoursTomorrow: hoursOn(raw.openHours, helsinkiDate(1)),
+    accessibility: raw.unobstructured?.trim() || undefined,
+    weeklyHours,
+    holidayExceptions,
+    openingHoursToday: hoursOn(today),
+    openingHoursTomorrow: hoursOn(tomorrow),
     updatedAt: new Date().toISOString(),
   };
 }
 
 /** Fetch every Alko outlet: shops and pickup points alike. */
-export async function fetchAllStores(): Promise<Store[]> {
+export async function fetchAllStores(save?: (body: unknown) => void): Promise<Store[]> {
   logger.info('Fetching store directory from Alko API');
 
   const response = await fetch(config.alkoStoresApiUrl, {
@@ -370,12 +381,14 @@ export async function fetchAllStores(): Promise<Store[]> {
   }
 
   const body = (await response.json()) as { data?: AlkoApiStore[]; totalAmount?: number };
+  save?.(body);
   const rows = body.data ?? [];
 
   if (rows.length === 0) {
     throw new Error('Alko store API returned no stores');
   }
 
+  if (body.totalAmount !== undefined && rows.length !== body.totalAmount) throw new Error('Incomplete store directory');
   logger.info(`Fetched ${rows.length} outlets`);
 
   return rows.map(toStore);

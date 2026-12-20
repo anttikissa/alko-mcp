@@ -123,6 +123,7 @@ const mockDatabaseService = {
 const mockCacheService = {
   getSearchResults: vi.fn(() => undefined),
   setSearchResults: vi.fn(),
+  clearSearches: vi.fn(),
   getProduct: vi.fn(() => undefined),
   setProduct: vi.fn(),
 };
@@ -266,6 +267,7 @@ describe('MCP Tools', () => {
       const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(raw));
       try {
         const result = await getProduct({ productId: '906458', includeEnrichedData: true });
+        expect(mockCacheService.clearSearches).toHaveBeenCalled();
         expect(result?.ingredients).toBe('Grapes');
         expect(result?.foodPairings).toEqual(['Nauta']);
         expect(result?.certificates).toEqual(['Luomu']);

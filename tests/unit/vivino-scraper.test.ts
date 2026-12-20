@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test';
-import { detectVivinoBlock } from '../../src/services/vivino-scraper.js';
+import { detectVivinoBlock, isValidVivinoUrl } from '../../src/services/vivino-scraper.js';
 
 /**
  * Tests for Vivino scraper parsing logic.
@@ -29,15 +29,6 @@ function parseRatingsCount(countText: string | null): number {
     return parseInt(countMatch[0].replace(/,/g, ''), 10);
   }
   return 0;
-}
-
-/**
- * Validates a Vivino URL format
- * Valid patterns: /wines/123 or /name/w/123 or /en/name/w/123
- */
-function isValidVivinoUrl(url: string): boolean {
-  return url.startsWith('https://www.vivino.com/') &&
-    (url.includes('/wines/') || /\/w\/\d+/.test(url));
 }
 
 describe('Vivino Scraper - Rating Value Parsing', () => {

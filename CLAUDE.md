@@ -183,6 +183,15 @@ Get Vivino wine rating for a product. Searches Vivino.com and scrapes rating dat
 - This tool is separate from Alko data and scrapes Vivino.com directly
 - Some wines exist on Vivino but don't have enough ratings yet - these return `found: false` with error "Wine found on Vivino but does not have enough ratings yet"
 
+### 10. `find_nearby_stores`
+Search by latitude and longitude, radiusKm, openNow and includePickupPoints. Filter and sort before rounding or limiting distances.
+
+### 11. `sync_stores`
+Refresh the full directory, including dated hours. Only replace a complete directory. Use `get_store_hours` with date or includeWeekly to see schedules and holiday exceptions.
+
+### 12. `search_recipes`
+Search official recipes and articles by query, type, drinkType and locale. Keep full responses in SQLite.
+
 ## Data Sources
 
 All Alko data comes from the JSON APIs the
@@ -305,4 +314,4 @@ View logs: `tail -f /tmp/alko-mcp.log`
 
 Run with: `bun run test:run`
 
-Keep the default tests offline. Run `bun scripts/check-live.ts` separately after API changes. The nightly service runs it after the catalog sync.
+Test the shipped handlers and validators, never test-only copies. Check live catalog filters against nonempty results. Keep the default tests offline. Run `bun scripts/check-live.ts` separately after API changes. The nightly service runs it after the catalog sync.

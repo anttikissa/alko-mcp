@@ -5,9 +5,12 @@ import { createServer } from 'http';
 import { config, validateConfig } from './config.js';
 import { logger } from './utils/logger.js';
 import { toCompactJson } from './utils/compact-json.js';
+import { registerCatalog } from './catalog.js';
 
 // Tool imports
 import {
+  findNearbyStores, findNearbyStoresSchema,
+  searchRecipes, searchRecipesSchema,
   searchProducts,
   searchProductsSchema,
   getProduct,
@@ -131,13 +134,35 @@ function createMcpServer(): McpServer {
     }
   );
 
+  const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
+  server.registerTool('find_nearby_stores', {
+    title: 'Find Nearby Alko Stores',
+    description: 'Find stores by straight-line distance in kilometers. Optionally include pickup points or only outlets open now in Finland.',
+    inputSchema: findNearbyStoresSchema.shape, annotations,
+  }, async params => ({ content: [{ type: 'text', text: toCompactJson(await findNearbyStores(params)) }] }));
+
+  server.registerTool('search_recipes', {
+    title: 'Search Alko Recipes',
+    description: 'Find cocktails, mocktails, food recipes and articles in Finnish, Swedish or English.',
+    inputSchema: searchRecipesSchema.shape, annotations,
+  }, async params => ({ content: [{ type: 'text', text: toCompactJson(await searchRecipes(params)) }] }));
+
+  server.registerTool('sync_stores', {
+    title: 'Sync Alko Stores',
+    description: 'Refresh stores, pickup points, coordinates and dated hours from Alko.',
+    annotations: { ...annotations, readOnlyHint: false },
+  }, async () => {
+    const result = await getDataSyncService().syncStores();
+    return { isError: !result.success, content: [{ type: 'text', text: toCompactJson(result) }] };
+  });
+
   // Get Store Hours
   server.registerTool(
     'get_store_hours',
     {
       title: 'Get Store Opening Hours',
       description:
-        'Get Alko store opening hours for today and tomorrow. Filter by store name, city, or openNow=true for currently open stores. Auto-refreshes stale data.',
+        'Check hours in Finnish time for today, tomorrow or a date (YYYY-MM-DD). Use includeWeekly for schedules and holiday exceptions. Missing hours mean unknown.',
       inputSchema: getStoreHoursSchema.shape,
       annotations: {
         readOnlyHint: true,
@@ -246,6 +271,7 @@ function createMcpServer(): McpServer {
     }
   );
 
+  registerCatalog(server);
   return server;
 }
 

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { fetchAllStores, fetchProductDetails, fetchProductStock, fetchProductAvailability, fetchStoreProductIds } from '../src/services/alko-api.js';
+import { checkMcp } from './check-mcp.js';
+import { fetchProductDetails, fetchProductStock, fetchProductAvailability, fetchStoreProductIds } from '../src/services/alko-api.js';
 import { getRecommendations } from '../src/tools/get-recommendations.js';
 import { getDatabase } from '../src/services/database.js';
 
-const stores = await fetchAllStores();
+await checkMcp();
+const stores = getDatabase().listStores(undefined, Infinity);
 const shop = stores.find(s => s.city.toLowerCase() === 'helsinki' && s.outletType === 'store');
 assert(shop?.openingHoursToday && shop.openingHoursTomorrow, 'Missing Helsinki store hours');
 const ids = await fetchStoreProductIds(shop.id);

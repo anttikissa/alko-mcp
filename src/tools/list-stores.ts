@@ -27,6 +27,6 @@ export async function listStores(input: ListStoresInput): Promise<Store[]> {
 
   const stores = await database.listStores(input.city, input.limit);
 
-  return stores;
+  return stores.map(store => ({ ...store, weeklyHours: undefined, holidayExceptions: undefined }));
 }
 

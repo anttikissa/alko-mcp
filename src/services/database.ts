@@ -89,6 +89,7 @@ export class DatabaseService {
       CREATE TABLE IF NOT EXISTS syncLogs (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS vivinoRatings (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS productDetails (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS apiResponses (request TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(request, data));
     `);
   }
 
@@ -230,6 +231,15 @@ export class DatabaseService {
     return this.db.prepare('SELECT count(*) AS n FROM products').get()!.n as number;
   }
 
+  saveResponse(request: string, data: unknown) {
+    this.db.prepare('INSERT OR IGNORE INTO apiResponses VALUES (?, ?)').run(request, JSON.stringify(data));
+  }
+
+  catalogValues(field: 'type' | 'beerType') {
+    return this.db.prepare(`SELECT DISTINCT data ->> '$.${field}' AS value FROM products WHERE value IS NOT NULL ORDER BY value`)
+      .all().map(row => row.value as string);
+  }
+
   getStore(id: string) {
     return this.get<Store>('stores', id);
   }
@@ -248,9 +258,17 @@ export class DatabaseService {
     return stores.slice(0, limit);
   }
 
-  upsertStores(stores: Store[]) {
+  upsertStores(stores: Store[], replaceDirectory = false) {
     const put = this.db.prepare('INSERT OR REPLACE INTO stores VALUES (?, ?)');
     this.transaction(() => {
+      if (replaceDirectory) {
+        const active = new Set(stores.map(s => s.id));
+        for (const previous of this.listStores(undefined, Infinity)) {
+          if (active.has(previous.id)) continue;
+          this.saveResponse('retired-store', previous);
+          this.db.prepare('DELETE FROM stores WHERE id = ?').run(previous.id);
+        }
+      }
       for (const store of stores) put.run(store.id, JSON.stringify(store));
     });
   }

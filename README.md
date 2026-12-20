@@ -26,13 +26,20 @@ All tools return **compact JSON** for efficient LLM token usage.
 |------|-------------|
 | `search_products` | Search products by name, type, country, price range, alcohol % |
 | `get_product` | Get product details. Set `includeEnrichedData=true` for taste, food pairings, serving tips |
-| `get_store_hours` | Get store opening hours. Filter by city, name, or `openNow=true`. Auto-refreshes if stale |
+| `get_store_hours` | Check a date (YYYY-MM-DD), weekly hours and holiday exceptions (`includeWeekly`), or filter by `openNow` in Finnish time |
+| `find_nearby_stores` | Find stores by latitude and longitude within `radiusKm` (default 25). Set `includePickupPoints` to include pickup points |
+| `sync_stores` | Refresh stores, pickup points, coordinates and schedules |
+| `search_recipes` | Find Alko drink recipes, food recipes and articles by query, type, drinkType and locale (fi, sv, en) |
 | `get_availability` | Check store stock for a product (live API) |
 | `list_stores` | List Alko stores by city |
 | `get_recommendations` | Get personalized product recommendations |
 | `get_vivino_rating` | Get Vivino wine rating by name or URL (scrapes vivino.com) |
 | `sync_products` | Sync database with latest Alko price list |
 | `get_sync_status` | Check sync status and product count |
+
+MCP resources: `alko://catalog/types`, `alko://catalog/beer-types`, `alko://catalog/food-symbols`, `alko://products/{productId}` and `alko://stores/{storeId}`.
+
+Prompts: `sommelier-pairing`, `cocktail-shopping-list` and `party-planner`.
 
 ## Quick Start
 

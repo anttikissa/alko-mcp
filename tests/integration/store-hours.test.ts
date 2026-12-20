@@ -68,7 +68,31 @@ mock.module('../../src/services/data-sync.js', () => ({
 // Import after mocking
 const { getStoreHours } = await import('../../src/tools/get-store-hours.js');
 
+const { findNearbyStores, findNearbyStoresSchema } = await import('../../src/tools/find-nearby-stores.js');
+
 describe('Store Hours Tool - Bug Fixes', () => {
+  it('filters before limiting and rounds only after sorting and checking the radius', async () => {
+    const outlet = (id: string, lat: number, outletType = 'store') => ({
+      ...mockStores[0], id, coordinates: { lat, lng: 25 }, outletType,
+    });
+    mockDatabaseService.listStores.mockResolvedValue([
+      mockStores[0], outlet('outside', 60.0045), outlet('pickup', 60, 'pickup'),
+      outlet('farther', 60.00201), outlet('nearest', 60.002),
+    ]);
+    const args = findNearbyStoresSchema.parse({ latitude: 60, longitude: 25, radiusKm: 0.5, limit: 1 });
+    const result = await findNearbyStores(args);
+    expect(result.totalWithinRadius).toBe(2);
+    expect(result.stores[0].id).toBe('nearest');
+    expect((await findNearbyStores({ ...args, includePickupPoints: true })).stores[0].id).toBe('pickup');
+  });
+
+  it('reports failed sync results and never shows stale hours', async () => {
+    mockDatabaseService.listStores.mockResolvedValue([{ ...mockStores[0], updatedAt: '2020-01-01' }]);
+    mockDataSyncService.syncStores.mockResolvedValue({ success: false, errors: ['Unavailable'] });
+    const result = await getStoreHours({ limit: 1 });
+    expect(result.refreshError).toContain('Unavailable');
+    expect(result.stores[0].openingHoursToday).toBeNull();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });

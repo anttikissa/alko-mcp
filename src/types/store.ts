@@ -25,6 +25,9 @@ export interface Store {
   phone: string | null;    // Phone number
   email: string | null;    // Email address
   outletType: 'store' | 'pickup';  // Full Alko shop, or a "Noutopiste" pickup point
+  accessibility?: string;
+  weeklyHours?: Array<{ date: string; hours: string | null }>;
+  holidayExceptions?: Store['weeklyHours'];
   openingHoursToday: string | null;    // e.g., "9-20" or "SULJETTU"
   openingHoursTomorrow: string | null; // e.g., "9-18" or "SULJETTU"
   updatedAt: string;

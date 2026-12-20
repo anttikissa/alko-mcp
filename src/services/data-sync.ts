@@ -92,9 +92,8 @@ export class DataSyncService {
     try {
       logger.info('Starting store sync');
 
-      const stores = await fetchAllStores();
-
-      this.database.upsertStores(stores);
+      const stores = await fetchAllStores(body => this.database.saveResponse(config.alkoStoresApiUrl, body));
+      this.database.upsertStores(stores, true);
 
       logger.info(`Synced ${stores.length} stores`);
 

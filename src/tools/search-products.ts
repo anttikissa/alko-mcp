@@ -113,10 +113,8 @@ export async function searchProducts(input: SearchProductsInput) {
   if (live.some((f) => f.value.length === 0)) filters.productIds = new Set();
   else if (live.length) filters.productIds = await fetchProductIds(live);
 
-  // Check cache first. Set values do not survive the cache key's JSON encoding,
-  // so the live filters stand in for the id set.
-  const cacheKey = { ...filters, productIds: live, ...options };
-  const cached = cache.getSearchResults(cacheKey);
+  const cacheKey = { ...filters, ...options };
+  const cached = live.length ? undefined : cache.getSearchResults(cacheKey);
   if (cached) {
     logger.debug('Cache hit for search');
     return { ...cached, fromCache: true };
@@ -126,7 +124,7 @@ export async function searchProducts(input: SearchProductsInput) {
   const result = await database.searchProducts(filters, options);
 
   // Cache the results
-  cache.setSearchResults(cacheKey, result);
+  if (!live.length) cache.setSearchResults(cacheKey, result);
 
   logger.info('Search completed', { found: result.products.length, total: result.total, hasMore: result.hasMore });
 

@@ -5,6 +5,12 @@ import { RateLimiter, ExponentialBackoff } from '../utils/rate-limiter.js';
 import { getDatabase } from './database.js';
 import type { VivinoRating, VivinoRatingResult } from '../types/vivino.js';
 
+export function isValidVivinoUrl(value: string) {
+  const url = URL.parse(value);
+  return !!url && ['https://www.vivino.com', 'https://vivino.com'].includes(url.origin)
+    && !url.username && !url.password && /\/(?:wines|w)\/\d+\/?$/.test(url.pathname);
+}
+
 /**
  * Detect pages where Vivino refused to serve results rather than genuinely
  * having no match. Vivino sits behind CloudFront, which answers datacenter IPs
@@ -255,6 +261,7 @@ export class VivinoScraper {
       // Navigate to wine page
       const fullWineUrl = wineUrl.startsWith('http') ? wineUrl : `https://www.vivino.com${wineUrl}`;
 
+      if (!isValidVivinoUrl(fullWineUrl)) throw new Error('Invalid Vivino wine link');
       await this.rateLimiter.throttleWithJitter();
       await this.page!.goto(fullWineUrl, {
         waitUntil: 'domcontentloaded',
@@ -389,6 +396,9 @@ export class VivinoScraper {
    * Get rating by direct Vivino URL
    */
   async getRatingByUrl(vivinoUrl: string): Promise<VivinoRatingResult> {
+    if (!isValidVivinoUrl(vivinoUrl)) {
+      return { found: false, rating: null, error: 'Expected a Vivino wine URL.', fromCache: false };
+    }
     // Use URL as cache key
     const cacheKey = vivinoUrl.toLowerCase();
 
@@ -418,12 +428,12 @@ export class VivinoScraper {
 
       // Check for bot detection
       const pageContent = await this.page!.content();
-      if (pageContent.includes("confirm you are human") || pageContent.includes("captcha")) {
-        logger.warn('Vivino bot detection triggered');
+      const blockReason = detectVivinoBlock(pageContent);
+      if (blockReason) {
         return {
           found: false,
           rating: null,
-          error: 'Vivino requires human verification. Please try again later.',
+          error: blockReason,
           fromCache: false,
         };
       }

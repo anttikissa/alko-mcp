@@ -58,6 +58,7 @@ export async function getProduct(input: GetProductInput): Promise<Product | null
       };
       product = { ...product, ...updates };
       await database.updateProduct(input.productId, updates, raw);
+      cache.clearSearches();
     } catch (error) {
       logger.warn('Failed to enrich product', { productId: input.productId, error });
     }
