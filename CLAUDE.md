@@ -7,8 +7,7 @@ MCP (Model Context Protocol) server for querying the Alko.fi alcohol product cat
 ## Requirements
 
 - Bun 1.4.4+ with built-in SQLite
-- Playwright (only for product-page detail scraping; the catalog, stores and
-  availability all come from Alko's own JSON APIs)
+- Playwright only for Vivino ratings
 
 ## Project Structure
 
@@ -28,7 +27,7 @@ alko-mcp/
 │   ├── services/
 │   │   ├── alko-api.ts     # Alko.fi JSON APIs: catalog, stores, availability
 │   │   ├── database.ts    # SQLite database operations
-│   │   ├── scraper.ts      # Playwright scraper for product-page details
+│   │   ├── vivino-scraper.ts # Vivino ratings
 │   │   ├── cache.ts        # LRU cache for search results
 │   │   └── data-sync.ts    # Product and store sync orchestration
 │   ├── types/
@@ -75,14 +74,14 @@ Get detailed information about a specific product.
 
 **Parameters:**
 - `productId` (string, required): Alko product ID (e.g., "004246")
-- `includeEnrichedData` (boolean, default false): If true, scrapes additional data from product page:
+- `includeEnrichedData` (boolean, default false): If true, fetches product details from the API:
   - `tasteProfile`: Detailed taste description
   - `usageTips`: Usage and pairing tips
   - `servingSuggestion`: Serving temperature and suggestions
   - `foodPairings`: Array of food pairing symbols (e.g., "seurustelujuoma", "tulinen ruoka")
   - `certificates`: Array of certification labels (e.g., "Luomu", "Vegaaneille soveltuva tuote", "Työolot", "Tuotanto", "Viljely")
   - `ingredients`: Producer declared ingredients (Tuottajan ilmoittamat ainesosat)
-  - Enriched data is cached to SQLite after first scrape
+  - Enriched data is cached to SQLite after the first request
 
 ### 3. `get_recommendations`
 Get product recommendations based on criteria. Uses Alko's official food pairing data when `foodPairing` is specified.
@@ -92,7 +91,7 @@ Get product recommendations based on criteria. Uses Alko's official food pairing
 - `foodPairing` (string, optional): Food to pair with. Supports Finnish or English:
   - Finnish: "äyriäiset", "kana", "nauta", "sushi", "pasta"
   - English: "seafood", "chicken", "steak", "salmon", "pizza"
-  - Scrapes Alko search with food symbol filter to get products with official pairing data
+  - Uses the official pairings from the synced catalog
 - `preferredTypes` (array, optional): e.g., ["punaviinit", "viskit"]
 - `priceRange` (object, optional): `{ min, max }`
 - `preferOrganic` / `preferVegan` (boolean, optional)
@@ -186,7 +185,7 @@ Get Vivino wine rating for a product. Searches Vivino.com and scrapes rating dat
 
 ## Data Sources
 
-Everything except product-page detail text comes from the JSON APIs the
+All Alko data comes from the JSON APIs the
 alko.fi front end calls itself. They need no authentication, no cookies and no
 browser - but they do refuse requests without a browser-shaped `User-Agent`.
 
@@ -214,24 +213,15 @@ browser - but they do refuse requests without a browser-shaped `User-Agent`.
   `search_products`'s `storeId` filter uses this path, as
   `filters: [{ field: "storeId", value: ["2107"], method: "eq" }]`
 
-## Web Scraping Implementation
+## Product details
 
-Playwright now covers only what no API exposes: product-page detail text
-(`scrapeProductDetails`) and food-symbol search (`searchByFoodSymbol`). It uses
-stealth mode to get past Alko.fi's Incapsula bot protection:
-
-1. **Stealth mode:** Removes `navigator.webdriver` flag, sets realistic user agent
-2. **Session establishment:** Visits homepage first to get cookies
-3. **Rate limiting:** 2-second delay between requests with jitter
-4. **Exponential backoff:** On errors, waits progressively longer
-
-Both remaining scrapes still target pre-migration URLs (`/tuotteet/{id}` with no
-`/fi` prefix) and are unverified against the current site.
+`GET /api/product-api/products/{id}` supplies the full product record. Keep the raw response and mapped fields in one transaction. Only a saved detail response proves a cache hit: the catalog already contains pairings and certificates.
 
 ## Database (SQLite)
 
 Tables:
 - `products` - Product catalog (keyed by product ID)
+- `productDetails` - Full product API responses
 - `stores` - Store information (keyed by store ID)
 - `syncLogs` - Sync operation history
 
@@ -287,11 +277,11 @@ View logs: `tail -f /tmp/alko-mcp.log`
 
 6. **Store opening hours:** The store API returns eleven days of dated hours as "9–21" (en dash) or "kiinni". They are normalised to "9-21"/"SULJETTU", and today's and tomorrow's are picked by Helsinki-local date into `openingHoursToday` and `openingHoursTomorrow`.
 
-7. **Bot protection bypass:** Uses Playwright with stealth mode - removes `navigator.webdriver`, sets realistic user agent, establishes session on homepage first.
+7. **Alko access:** Use the JSON APIs. Only Vivino uses a browser.
 
 8. **City matching is case-insensitive:** The store API reports cities in mixed case ("Helsinki"), older seed data in uppercase; queries work with any case either way.
 
-9. **Enriched data caching:** When `includeEnrichedData=true`, scraped data is persisted to SQLite to avoid re-scraping.
+9. **Enriched data caching:** When `includeEnrichedData=true`, SQLite stores the full API response and the mapped fields.
 
 10. **Automatic seed data loading:** On first tool call, if SQLite is empty, bundled seed data from `data/seed-data.json` is automatically loaded.
 
@@ -309,13 +299,10 @@ View logs: `tail -f /tmp/alko-mcp.log`
 
 ## Testing
 
-- **Unit tests:** `tests/unit/` - Alko API mapping, paging and availability (against a stubbed fetch), product validation, rate limiter, search products with relevance scoring, scraper regex parsing, Vivino scraper parsing
+- **Unit tests:** `tests/unit/` - Alko API mapping, paging and availability (against a stubbed fetch), product validation, rate limiter, search products with relevance scoring, Vivino scraper parsing
 - **Integration tests:** `tests/integration/` - Tool handlers with mock SQLite, store hours stale data detection
 - **Test fixtures:** `tests/fixtures/products.ts` - Real product data (36 products) + 6000 generated products
 
 Run with: `bun run test:run`
 
-Nothing here talks to Alko. That is why the catalog sync could stay broken for
-months with a green suite: `tests/unit/alko-api.test.ts` now pins the response
-shapes and the paging, but a live change to the API will still only show up
-when a sync is actually run.
+Keep the default tests offline. Run `bun scripts/check-live.ts` separately after API changes. The nightly service runs it after the catalog sync.

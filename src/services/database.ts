@@ -88,6 +88,7 @@ export class DatabaseService {
       CREATE TABLE IF NOT EXISTS stores (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS syncLogs (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS vivinoRatings (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS productDetails (id TEXT PRIMARY KEY, data TEXT NOT NULL);
     `);
   }
 
@@ -210,13 +211,18 @@ export class DatabaseService {
     });
   }
 
-  updateProduct(id: string, updates: Partial<Product>) {
+  hasProductDetails(id: string) {
+    return !!this.db.prepare('SELECT 1 FROM productDetails WHERE id = ?').get(id);
+  }
+
+  updateProduct(id: string, updates: Partial<Product>, details?: unknown) {
     this.transaction(() => {
       const product = this.getProduct(id);
       if (!product) throw new Error('Unknown product: ' + id);
       const next = { ...product, ...updates, updatedAt: new Date().toISOString() };
       this.db.prepare('UPDATE products SET data = ?, search = ? WHERE id = ?')
         .run(JSON.stringify(next), searchable(next), id);
+      if (details) this.db.prepare('INSERT OR REPLACE INTO productDetails VALUES (?, ?)').run(id, JSON.stringify(details));
     });
   }
 

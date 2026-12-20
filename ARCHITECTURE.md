@@ -22,7 +22,7 @@ Alko MCP is a server that enables AI assistants (like Claude) to query the Finni
 │  └─────────────────────────────────────────────────────────────────┘   │
 │  ┌─────────────────────────────────────────────────────────────────┐   │
 │  │                        Services Layer                            │   │
-│  │  DatabaseService │ AlkoScraper │ DataSyncService │ CacheService│   │
+│  │  DatabaseService │ Alko API    │ DataSyncService │ CacheService│   │
 │  └─────────────────────────────────────────────────────────────────┘   │
 │  ┌─────────────────────────────────────────────────────────────────┐   │
 │  │                        Utilities Layer                           │   │
@@ -34,7 +34,7 @@ Alko MCP is a server that enables AI assistants (like Claude) to query the Finni
         ▼                       ▼                       ▼
 ┌───────────────┐     ┌─────────────────┐     ┌─────────────────┐
 │   SQLite   │     │    Alko.fi      │     │  Alko search    │
-│   Database    │     │   (Playwright)  │     │     API         │
+│   Database    │     │   (JSON APIs)  │     │     API         │
 └───────────────┘     └─────────────────┘     └─────────────────┘
 ```
 
@@ -49,7 +49,7 @@ All services (SQLite, Scraper, Cache, DataSync) use the singleton pattern to ens
 - **Utilities Layer**: Provides cross-cutting concerns (logging, rate limiting, parsing)
 
 ### 3. Graceful Bot Protection Bypass
-The scraper uses Playwright with stealth techniques to ethically access public data:
+The Vivino scraper uses Playwright with stealth techniques to ethically access public data:
 - Session establishment via homepage visit
 - Realistic user agent and viewport
 - Rate limiting with random jitter
@@ -124,8 +124,8 @@ export async function searchProducts(input: SearchProductsInput) {
 | Tool | Purpose |
 |------|---------|
 | `search_products` | Full-text search with filters (type, country, price, alcohol) |
-| `get_product` | Get single product by ID, optionally with scraped enriched data |
-| `get_availability` | Check real-time store stock via web scraping |
+| `get_product` | Get single product by ID, optionally with API details |
+| `get_availability` | Check real-time store stock via the availability API |
 | `list_stores` | List Alko stores, filterable by city |
 | `get_store_hours` | Get opening hours, filter by open now |
 | `get_recommendations` | AI-friendly recommendations based on criteria |
@@ -153,34 +153,8 @@ Score  30: All words in other field
 Score  20: Words across multiple fields
 ```
 
-#### AlkoScraper
-Playwright-based web scraper with stealth capabilities:
-
-```
-┌───────────────────────────────────────────────────────────────┐
-│                     Scraping Flow                              │
-└───────────────────────────────────────────────────────────────┘
-        │
-        ▼
-┌───────────────┐     ┌───────────────┐     ┌───────────────┐
-│ Check Memory  │────▶│ Establish     │────▶│ Rate Limit    │
-│ Cache         │ miss│ Session       │     │ (2s + jitter) │
-└───────────────┘     └───────────────┘     └───────────────┘
-                                                    │
-        ┌───────────────────────────────────────────┘
-        ▼
-┌───────────────┐     ┌───────────────┐     ┌───────────────┐
-│ Navigate to   │────▶│ Extract Data  │────▶│ Save to       │
-│ Product Page  │     │ (DOM parsing) │     │ SQLite     │
-└───────────────┘     └───────────────┘     └───────────────┘
-```
-
-**Stealth Techniques:**
-- Removes `navigator.webdriver` property
-- Sets realistic Chrome user agent
-- Uses Finnish locale and Helsinki timezone
-- Handles OneTrust cookie consent
-- Applies exponential backoff on errors
+#### Alko API
+Product details come from the product API. Food pairings use the synced catalog.
 
 #### DataSyncService
 Orchestrates data synchronization:
@@ -256,7 +230,7 @@ interface Product {
   country: string;      // "Ranska"
   region: string;       // "Bordeaux"
 
-  // Enriched (scraped)
+  // Enriched (product API)
   tasteProfile: string;
   foodPairings: string[];
   ingredients: string;

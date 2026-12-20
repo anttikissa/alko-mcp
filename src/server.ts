@@ -26,7 +26,6 @@ import {
 
 // Service imports
 import { getDataSyncService } from './services/data-sync.js';
-import { getAlkoScraper } from './services/scraper.js';
 import { getVivinoScraper } from './services/vivino-scraper.js';
 
 /**
@@ -69,7 +68,7 @@ function createMcpServer(): McpServer {
     {
       title: 'Get Product by ID',
       description:
-        'Retrieve detailed product info by Alko product ID. Optional: includeEnrichedData=true adds taste profile, food pairings, serving tips (slower, scrapes alko.fi).',
+        'Retrieve product info by Alko product ID. Set includeEnrichedData=true for taste, food pairings, ingredients and usage tips.',
       inputSchema: getProductSchema.shape,
       annotations: {
         readOnlyHint: true,
@@ -352,17 +351,13 @@ async function main(): Promise<void> {
     // Graceful shutdown
     process.on('SIGINT', async () => {
       logger.info('Shutting down...');
-      const alkoScraper = getAlkoScraper();
-      const vivinoScraper = getVivinoScraper();
-      await Promise.all([alkoScraper.close(), vivinoScraper.close()]);
+      await getVivinoScraper().close();
       process.exit(0);
     });
 
     process.on('SIGTERM', async () => {
       logger.info('Shutting down...');
-      const alkoScraper = getAlkoScraper();
-      const vivinoScraper = getVivinoScraper();
-      await Promise.all([alkoScraper.close(), vivinoScraper.close()]);
+      await getVivinoScraper().close();
       process.exit(0);
     });
   } catch (error) {

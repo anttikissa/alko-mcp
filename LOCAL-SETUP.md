@@ -19,6 +19,8 @@ journalctl -u alko-mcp -f
 curl -s localhost:3334/health
 ```
 
+The nightly service runs `bun scripts/check-live.ts` after the catalog sync. To receive failure alerts in Ping, put `PING_TOKEN` and `PING_CHANNEL` in `/etc/alko-alert.conf` with permissions `0600`.
+
 ## Data
 
 The server and timer must use the same SQLite file. Set `ALKO_DB` in both services to override the default. If the database is empty, the first query loads `data/seed-data.json` when available.

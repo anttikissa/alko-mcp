@@ -1,0 +1,11 @@
+[Unit]
+Description=Send a Ping message if the nightly Alko sync or live checks fail
+ConditionPathExists=/etc/alko-alert.conf
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/alko-mcp
+EnvironmentFile=/etc/alko-alert.conf
+ExecStart=%h/.bun/bin/bun scripts/alert.ts
+Restart=on-failure
+RestartSec=5min

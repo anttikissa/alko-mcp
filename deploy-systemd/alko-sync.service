@@ -3,8 +3,11 @@
 [Unit]
 Description=Sync the alko-mcp product catalog from Alko
 After=network-online.target
+OnFailure=alko-alert.service
 
 [Service]
 Type=oneshot
 WorkingDirectory=%h/alko-mcp
+TimeoutStartSec=10min
 ExecStart=%h/.bun/bin/bun scripts/sync-data.ts
+ExecStart=%h/.bun/bin/bun scripts/check-live.ts

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { getDatabase } from '../services/database.js';
-import { getAlkoScraper } from '../services/scraper.js';
 import { ensureData } from '../services/data-sync.js';
 import { logger } from '../utils/logger.js';
 import { findFoodSymbol, FOOD_SYMBOLS } from '../types/food-symbols.js';
@@ -120,72 +119,27 @@ export async function getRecommendations(input: GetRecommendationsInput): Promis
 
   const database = getDatabase();
 
-  // If food pairing is specified, try to find matching food symbol and scrape
   if (input.foodPairing) {
     const foodSymbol = findFoodSymbol(input.foodPairing);
 
     if (foodSymbol) {
-      logger.info(`Found food symbol for "${input.foodPairing}": ${foodSymbol.name}`);
-
-      try {
-        const scraper = getAlkoScraper();
-        // Request more products than limit to allow for filtering
-        const productIds = await scraper.searchByFoodSymbol(
-          foodSymbol.symbolId,
-          input.limit * 3
-        );
-
-        if (productIds.length > 0) {
-          // Fetch full product details from SQLite
-          const products: Product[] = [];
-          for (const id of productIds) {
-            const product = await database.getProduct(id);
-            if (product) {
-              // Apply additional filters
-              if (input.preferredTypes && input.preferredTypes.length > 0) {
-                if (!input.preferredTypes.includes(product.type)) continue;
-              }
-              if (input.country && product.country !== input.country) continue;
-              if (input.priceRange) {
-                if (input.priceRange.min && product.price < input.priceRange.min) continue;
-                if (input.priceRange.max && product.price > input.priceRange.max) continue;
-              }
-              if (input.preferOrganic && product.specialGroup !== 'Luomu') continue;
-              if (input.preferVegan && !product.specialGroup?.includes('Vegaaneille')) continue;
-
-              products.push(product);
-
-              if (products.length >= input.limit) break;
-            }
-          }
-
-          const reasoningParts: string[] = [`pairs with ${foodSymbol.name}`];
-          if (input.preferredTypes?.length) {
-            reasoningParts.push(`type: ${input.preferredTypes.join(', ')}`);
-          }
-          if (input.country) {
-            reasoningParts.push(`from ${input.country}`);
-          }
-          if (input.priceRange) {
-            reasoningParts.push(`€${input.priceRange.min || 0}-${input.priceRange.max || '∞'}`);
-          }
-          if (input.preferOrganic) {
-            reasoningParts.push('organic');
-          }
-          if (input.preferVegan) {
-            reasoningParts.push('vegan');
-          }
-
-          return {
-            recommendations: products,
-            reasoning: `Products that ${reasoningParts.join(', ')} (from Alko's official food pairing data).`,
-            foodSymbol: foodSymbol.name,
-          };
-        }
-      } catch (error) {
-        logger.error('Failed to scrape food symbol products, falling back to database search', { error });
-        // Fall through to database search
-      }
+      const certificates = [];
+      if (input.preferOrganic) certificates.push('Luomu');
+      if (input.preferVegan) certificates.push('Vegaaneille soveltuva tuote');
+      const types = input.preferredTypes ?? [];
+      const { products } = database.searchProducts({
+        foodPairings: [foodSymbol.name],
+        certificates,
+        country: input.country,
+        minPrice: input.priceRange?.min,
+        maxPrice: input.priceRange?.max,
+        type: types.length === 1 ? types[0] : undefined,
+      }, { limit: types.length > 1 ? database.getProductCount() : input.limit });
+      return {
+        recommendations: types.length > 1 ? products.filter(p => types.includes(p.type)).slice(0, input.limit) : products,
+        reasoning: `Products that pair with ${foodSymbol.name} according to Alko.`,
+        foodSymbol: foodSymbol.name,
+      };
     } else {
       // Food symbol not found - return available options
       logger.info(`No food symbol found for "${input.foodPairing}"`);
@@ -197,7 +151,6 @@ export async function getRecommendations(input: GetRecommendationsInput): Promis
     }
   }
 
-  // Fallback: Database search (for occasions or when food symbol search fails)
   let types: string[] = input.preferredTypes || [];
 
   // Apply occasion logic

@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { fetchAllStores, fetchProductDetails, fetchProductStock, fetchProductAvailability, fetchStoreProductIds } from '../src/services/alko-api.js';
+import { getRecommendations } from '../src/tools/get-recommendations.js';
+import { getDatabase } from '../src/services/database.js';
+
+const stores = await fetchAllStores();
+const shop = stores.find(s => s.city.toLowerCase() === 'helsinki' && s.outletType === 'store');
+assert(shop?.openingHoursToday && shop.openingHoursTomorrow, 'Missing Helsinki store hours');
+const ids = await fetchStoreProductIds(shop.id);
+assert(ids.size && ids.size < getDatabase().getProductCount(), 'Store inventory filter failed');
+const stock = await fetchProductStock('004246');
+assert(stock && typeof stock.webshopStock === 'number', 'Missing webshop stock');
+const shelves = await fetchProductAvailability('004246');
+assert(shelves.some(s => s.quantity && s.quantity > 0), 'Missing shelf quantities');
+const wine = await fetchProductDetails('004246');
+assert(wine.fields.tasteProfile && wine.fields.ingredients && wine.fields.usageTips && wine.fields.foodPairings.length, 'Incomplete wine details');
+const whisky = await fetchProductDetails('133727');
+assert(whisky.fields.smokiness === 4 && whisky.fields.smokinessLabel, 'Missing whisky smokiness');
+const organic = await fetchProductDetails('125336');
+assert(organic.fields.certificates.includes('Luomu'), 'Missing organic certificate');
+const pairing = await getRecommendations({ foodPairing: 'salmon', limit: 1 });
+assert(pairing.recommendations.length && pairing.foodSymbol === 'Rasvainen kala', 'Salmon pairing failed');

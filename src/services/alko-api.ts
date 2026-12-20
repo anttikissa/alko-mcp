@@ -166,6 +166,48 @@ function toProduct(raw: AlkoApiProduct): Product {
   };
 }
 
+interface ProductDetails {
+  productId: string;
+  adjectives?: string[];
+  marketingUsage?: string;
+  ingredientsList?: string;
+  ingredients?: string;
+  scales?: { title: string; value: number; label: string }[];
+  classifications?: { symbolId: string }[];
+  communicationCertificates?: { names: { name: string }[] }[];
+  characteristics?: { type: string }[];
+  certificates?: { organic?: boolean; cultivation?: boolean; production?: boolean; ethical?: boolean };
+}
+
+export async function fetchProductDetails(id: string) {
+  const response = await fetch(`https://www.alko.fi/api/product-api/products/${encodeURIComponent(id)}`, {
+    headers: { 'User-Agent': BROWSER_USER_AGENT, Accept: 'application/json' },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error(`Alko product details returned ${response.status} ${response.headers.get('content-type')}`);
+  }
+  const raw = await response.json() as { data: ProductDetails };
+  const data = raw.data;
+  if (data?.productId !== id) throw new Error(`Missing details for ${id}`);
+  const smoke = data.scales?.find(s => s.title === 'Savuisuus');
+  const certificates = new Set(data.communicationCertificates?.flatMap(c => c.names.map(n => n.name)));
+  if (data.characteristics?.some(c => c.type === 'vegan')) certificates.add('Vegaaneille soveltuva tuote');
+  if (data.certificates?.organic) certificates.add('Luomu');
+  if (data.certificates?.cultivation) certificates.add('Viljely');
+  if (data.certificates?.production) certificates.add('Tuotanto');
+  if (data.certificates?.ethical) certificates.add('Työolot');
+  return { raw, fields: {
+    tasteProfile: data.adjectives?.join(', ') || null,
+    usageTips: data.marketingUsage?.trim() || null,
+    ingredients: data.ingredientsList?.trim() || data.ingredients?.trim() || null,
+    foodPairings: data.classifications?.map(c => c.symbolId.replace(/^foodSymbol_/, '')) ?? [],
+    certificates: [...certificates],
+    smokiness: smoke?.value ?? null,
+    smokinessLabel: smoke?.label ?? null,
+  } };
+}
+
 /** A filter clause the search API understands. */
 export interface ApiFilter {
   field: string;

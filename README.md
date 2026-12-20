@@ -27,7 +27,7 @@ All tools return **compact JSON** for efficient LLM token usage.
 | `search_products` | Search products by name, type, country, price range, alcohol % |
 | `get_product` | Get product details. Set `includeEnrichedData=true` for taste, food pairings, serving tips |
 | `get_store_hours` | Get store opening hours. Filter by city, name, or `openNow=true`. Auto-refreshes if stale |
-| `get_availability` | Check store stock for a product (scrapes alko.fi) |
+| `get_availability` | Check store stock for a product (live API) |
 | `list_stores` | List Alko stores by city |
 | `get_recommendations` | Get personalized product recommendations |
 | `get_vivino_rating` | Get Vivino wine rating by name or URL (scrapes vivino.com) |
@@ -40,7 +40,7 @@ Install Bun 1.4.4 or newer. From the project directory, run:
 
 ```bash
 bun install --frozen-lockfile
-bun --bun x playwright install chromium --only-shell
+bun --bun x playwright install chromium --only-shell  # Vivino only
 bun run sync-data
 bun run sync-stores
 ```
@@ -158,9 +158,9 @@ Config file: `~/Library/Application Support/Claude/claude_desktop_config.json` (
 - **Update**: Run `bun run sync-stores`
 
 ### Enriched Product Data
-- **Source**: Scraped from individual product pages
+- **Source**: Alko product details API
 - **Includes**: Taste profile, usage tips, serving suggestions, food pairings, certificates, ingredients
-- **Cached**: Persisted to SQLite after first scrape
+- **Cached**: Persisted to SQLite after the first request
 
 ## Product Fields
 
@@ -178,7 +178,7 @@ Config file: `~/Library/Application Support/Claude/claude_desktop_config.json` (
 | `region` | Wine region |
 | `alcoholPercentage` | Alcohol % |
 | `description` | Taste description from Excel |
-| `tasteProfile` | Detailed taste (enriched, scraped) |
+| `tasteProfile` | Detailed taste (product API) |
 | `usageTips` | Usage suggestions (enriched) |
 | `servingSuggestion` | Serving temperature (enriched) |
 | `foodPairings` | Food pairing symbols (enriched) |

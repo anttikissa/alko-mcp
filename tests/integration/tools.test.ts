@@ -10,9 +10,6 @@ mock.module('../../src/services/cache.js', () => ({
   getCacheService: vi.fn(() => mockCacheService),
 }));
 
-mock.module('../../src/services/scraper.js', () => ({
-  getAlkoScraper: vi.fn(() => mockScraperService),
-}));
 
 const mockProducts: Product[] = [
   {
@@ -101,7 +98,6 @@ const mockProducts: Product[] = [
   },
 ];
 
-// Product with enriched data already present (for skip-scrape test)
 const mockProductWithEnrichedData: Product = {
   ...mockProducts[0],
   id: '004246',
@@ -114,28 +110,15 @@ const mockProductWithEnrichedData: Product = {
   ingredients: 'Viinirypäleet, sulfiitit',
 };
 
-// Mock enriched data returned by scraper
-const mockEnrichedData = {
-  tasteProfile: 'Punainen, keskitäyteläinen, vähätanniininen, makea',
-  usageTips: 'Pehmeät ja hedelmäiset punaviinimaailman moniottelijat sopivat seurusteluun',
-  servingSuggestion: 'Punaviinit ovat parhaimmillaan 16-18 asteisina',
-  foodPairings: ['seurustelujuoma', 'miedot juustot', 'tulinen ruoka'],
-  certificates: ['Luomu', 'Vegaaneille soveltuva tuote'],
-  ingredients: 'Viinirypäleet, säilöntäaine (sulfiitit)',
-  smokiness: null,
-  smokinessLabel: null,
-};
 
 const mockDatabaseService = {
   searchProducts: vi.fn(),
   getProduct: vi.fn(),
   getProductCount: vi.fn().mockResolvedValue(1000), // Mock non-empty database
+  hasProductDetails: vi.fn(() => false),
   updateProduct: vi.fn(),
 };
 
-const mockScraperService = {
-  scrapeProductDetails: vi.fn(),
-};
 
 const mockCacheService = {
   getSearchResults: vi.fn(() => undefined),
@@ -276,46 +259,26 @@ describe('MCP Tools', () => {
     });
   });
 
-  describe('getProduct - Enriched Data (BUG FIXES)', () => {
-    it('should scrape and persist enriched data to SQLite when includeEnrichedData is true', async () => {
-      // Bug: Enriched data was only cached in memory, not persisted to SQLite
-      mockDatabaseService.getProduct.mockResolvedValue(mockProducts[0]); // No enriched data
-      mockScraperService.scrapeProductDetails.mockResolvedValue(mockEnrichedData);
-      mockDatabaseService.updateProduct.mockResolvedValue(undefined);
-
-      const result = await getProduct({ productId: '906458', includeEnrichedData: true });
-
-      // Should have called scraper
-      expect(mockScraperService.scrapeProductDetails).toHaveBeenCalledWith('906458');
-
-      // Should persist to SQLite
-      expect(mockDatabaseService.updateProduct).toHaveBeenCalledWith('906458', {
-        tasteProfile: mockEnrichedData.tasteProfile,
-        usageTips: mockEnrichedData.usageTips,
-        servingSuggestion: mockEnrichedData.servingSuggestion,
-        foodPairings: mockEnrichedData.foodPairings,
-        certificates: mockEnrichedData.certificates,
-        ingredients: mockEnrichedData.ingredients,
-        smokiness: mockEnrichedData.smokiness,
-        smokinessLabel: mockEnrichedData.smokinessLabel,
-      });
-
-      // Result should contain enriched data
-      expect(result?.tasteProfile).toBe(mockEnrichedData.tasteProfile);
-      expect(result?.usageTips).toBe(mockEnrichedData.usageTips);
-      expect(result?.foodPairings).toEqual(mockEnrichedData.foodPairings);
-      expect(result?.certificates).toEqual(mockEnrichedData.certificates);
-      expect(result?.ingredients).toBe(mockEnrichedData.ingredients);
+  describe('getProduct - enriched data', () => {
+    it('fetches details even when the catalog already has certificates and pairings', async () => {
+      mockDatabaseService.getProduct.mockResolvedValue({ ...mockProducts[0], certificates: ['Luomu'], foodPairings: ['Nauta'] });
+      const raw = { data: { productId: '906458', ingredientsList: 'Grapes', extra: 'preserved' } };
+      const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(raw));
+      try {
+        const result = await getProduct({ productId: '906458', includeEnrichedData: true });
+        expect(result?.ingredients).toBe('Grapes');
+        expect(result?.foodPairings).toEqual(['Nauta']);
+        expect(result?.certificates).toEqual(['Luomu']);
+        expect(mockDatabaseService.updateProduct).toHaveBeenCalledWith('906458', expect.anything(), raw);
+      } finally {
+        request.mockRestore();
+      }
     });
 
-    it('should skip scraping when product already has enriched data in SQLite', async () => {
-      // Bug: Was re-scraping even when enriched data already existed
+    it('reuses saved details', async () => {
       mockDatabaseService.getProduct.mockResolvedValue(mockProductWithEnrichedData);
-
+      mockDatabaseService.hasProductDetails.mockReturnValueOnce(true);
       const result = await getProduct({ productId: '004246', includeEnrichedData: true });
-
-      // Should NOT call scraper since data already exists
-      expect(mockScraperService.scrapeProductDetails).not.toHaveBeenCalled();
 
       // Should NOT update SQLite
       expect(mockDatabaseService.updateProduct).not.toHaveBeenCalled();
@@ -325,47 +288,23 @@ describe('MCP Tools', () => {
       expect(result?.foodPairings).toEqual(mockProductWithEnrichedData.foodPairings);
     });
 
-    it('should not scrape when includeEnrichedData is false', async () => {
+    it('skips the details lookup by default', async () => {
       mockDatabaseService.getProduct.mockResolvedValue(mockProducts[0]);
-
       await getProduct({ productId: '906458', includeEnrichedData: false });
-
-      expect(mockScraperService.scrapeProductDetails).not.toHaveBeenCalled();
+      expect(mockDatabaseService.hasProductDetails).not.toHaveBeenCalled();
     });
 
-    it('should return base product when scraping fails', async () => {
+    it('does not cache a 200 HTML error page as product details', async () => {
       mockDatabaseService.getProduct.mockResolvedValue(mockProducts[0]);
-      mockScraperService.scrapeProductDetails.mockRejectedValue(new Error('Scrape failed'));
+      const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('<html>404</html>'));
 
-      const result = await getProduct({ productId: '906458', includeEnrichedData: true });
-
-      // Should still return the base product
-      expect(result).not.toBeNull();
-      expect(result?.id).toBe('906458');
-      expect(result?.tasteProfile).toBeNull();
-    });
-
-    it('should skip scraping when product only has ingredients field', async () => {
-      // Product with only ingredients (no other enriched data) should still skip scraping
-      const productWithOnlyIngredients: Product = {
-        ...mockProducts[0],
-        id: '555555',
-        name: 'Product With Ingredients Only',
-        tasteProfile: null,
-        usageTips: null,
-        servingSuggestion: null,
-        foodPairings: null,
-        ingredients: 'Vesi, alkoholi, aromit',
-      };
-      mockDatabaseService.getProduct.mockResolvedValue(productWithOnlyIngredients);
-
-      const result = await getProduct({ productId: '555555', includeEnrichedData: true });
-
-      // Should NOT call scraper since ingredients already exists
-      expect(mockScraperService.scrapeProductDetails).not.toHaveBeenCalled();
-
-      // Result should have the existing ingredients
-      expect(result?.ingredients).toBe('Vesi, alkoholi, aromit');
+      try {
+        const result = await getProduct({ productId: '906458', includeEnrichedData: true });
+        expect(result?.id).toBe('906458');
+        expect(mockDatabaseService.updateProduct).not.toHaveBeenCalled();
+      } finally {
+        request.mockRestore();
+      }
     });
   });
 });

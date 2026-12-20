@@ -109,7 +109,7 @@ export interface Product {
   description: string | null;    // Luonnehdinta - full taste description
   notes: string | null;          // Huomautus - additional notes
 
-  // Enriched data (scraped from product page)
+  // Enriched data (product API)
   tasteProfile: string | null;   // Maku - detailed taste description
   usageTips: string | null;      // Käyttövinkit - usage/pairing tips
   servingSuggestion: string | null; // Tarjoilu - serving temperature/suggestions
