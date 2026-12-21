@@ -115,7 +115,7 @@ const mockDatabaseService = {
   searchProducts: vi.fn(),
   getProduct: vi.fn(),
   getProductCount: vi.fn().mockResolvedValue(1000), // Mock non-empty database
-  hasProductDetails: vi.fn(() => false),
+  getProductDetails: vi.fn(() => null),
   updateProduct: vi.fn(),
 };
 
@@ -263,11 +263,14 @@ describe('MCP Tools', () => {
   describe('getProduct - enriched data', () => {
     it('fetches details even when the catalog already has certificates and pairings', async () => {
       mockDatabaseService.getProduct.mockResolvedValue({ ...mockProducts[0], certificates: ['Luomu'], foodPairings: ['Nauta'] });
-      const raw = { data: { productId: '906458', ingredientsList: 'Grapes', extra: 'preserved' } };
+      const imageUrl = 'https://images.alko.fi/images/t_pdp/cdn/906458/test.jpg';
+      const raw = { data: { imageUrl, productId: '906458', ingredientsList: 'Grapes', extra: 'preserved' } };
       const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(raw));
       try {
         const result = await getProduct({ productId: '906458', includeEnrichedData: true });
         expect(mockCacheService.clearSearches).toHaveBeenCalled();
+        expect(result?.imageUrl).toBe(imageUrl);
+        expect(result?.productUrl).toBe('https://www.alko.fi/fi/tuotteet/906458');
         expect(result?.ingredients).toBe('Grapes');
         expect(result?.foodPairings).toEqual(['Nauta']);
         expect(result?.certificates).toEqual(['Luomu']);
@@ -279,10 +282,12 @@ describe('MCP Tools', () => {
 
     it('reuses saved details', async () => {
       mockDatabaseService.getProduct.mockResolvedValue(mockProductWithEnrichedData);
-      mockDatabaseService.hasProductDetails.mockReturnValueOnce(true);
+      const imageUrl = 'https://images.alko.fi/images/t_pdp/cdn/004246/test.jpg';
+      mockDatabaseService.getProductDetails.mockReturnValueOnce({ data: { imageUrl } });
       const result = await getProduct({ productId: '004246', includeEnrichedData: true });
 
-      // Should NOT update SQLite
+      expect(result?.imageUrl).toBe(imageUrl);
+      expect(result?.productUrl).toBe('https://www.alko.fi/fi/tuotteet/004246');
       expect(mockDatabaseService.updateProduct).not.toHaveBeenCalled();
 
       // Result should still have the existing enriched data
@@ -292,8 +297,10 @@ describe('MCP Tools', () => {
 
     it('skips the details lookup by default', async () => {
       mockDatabaseService.getProduct.mockResolvedValue(mockProducts[0]);
-      await getProduct({ productId: '906458', includeEnrichedData: false });
-      expect(mockDatabaseService.hasProductDetails).not.toHaveBeenCalled();
+      const result = await getProduct({ productId: '906458', includeEnrichedData: false });
+      expect(result).not.toHaveProperty('imageUrl');
+      expect(result).not.toHaveProperty('productUrl');
+      expect(mockDatabaseService.getProductDetails).not.toHaveBeenCalled();
     });
 
     it('does not cache a 200 HTML error page as product details', async () => {

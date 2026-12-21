@@ -212,8 +212,8 @@ export class DatabaseService {
     });
   }
 
-  hasProductDetails(id: string) {
-    return !!this.db.prepare('SELECT 1 FROM productDetails WHERE id = ?').get(id);
+  getProductDetails(id: string) {
+    return this.get<{ data: import('./alko-api.js').ProductDetails }>('productDetails', id);
   }
 
   updateProduct(id: string, updates: Partial<Product>, details?: unknown) {

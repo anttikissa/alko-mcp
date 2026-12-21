@@ -71,7 +71,7 @@ function createMcpServer(): McpServer {
     {
       title: 'Get Product by ID',
       description:
-        'Retrieve product info by Alko product ID. Set includeEnrichedData=true for taste, food pairings, ingredients and usage tips.',
+        'Retrieve product info by Alko product ID. Set includeEnrichedData=true for imageUrl, productUrl, taste, food pairings, ingredients and usage tips.',
       inputSchema: getProductSchema.shape,
       annotations: {
         readOnlyHint: true,

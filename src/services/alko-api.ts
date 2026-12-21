@@ -167,8 +167,9 @@ function toProduct(raw: AlkoApiProduct): Product {
   };
 }
 
-interface ProductDetails {
+export interface ProductDetails {
   productId: string;
+  imageUrl?: string;
   adjectives?: string[];
   marketingUsage?: string;
   ingredientsList?: string;

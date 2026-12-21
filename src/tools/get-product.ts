@@ -16,7 +16,7 @@ export const getProductSchema = z.object({
     .optional()
     .default(false)
     .describe(
-      'Include taste, usage tips, ingredients, food pairings, certificates and smokiness when available.'
+      'Include imageUrl, productUrl, taste, usage tips, ingredients, food pairings, certificates and smokiness when available.'
     ),
 });
 
@@ -25,7 +25,7 @@ export type GetProductInput = z.infer<typeof getProductSchema>;
 /**
  * Get detailed information about a specific product
  */
-export async function getProduct(input: GetProductInput): Promise<Product | null> {
+export async function getProduct(input: GetProductInput): Promise<(Product & { imageUrl?: string; productUrl?: string }) | null> {
   // Ensure seed data is loaded if SQLite is empty
   await ensureData();
 
@@ -48,9 +48,11 @@ export async function getProduct(input: GetProductInput): Promise<Product | null
     return null;
   }
 
-  if (input.includeEnrichedData && !database.hasProductDetails(input.productId)) {
+  let details = input.includeEnrichedData ? database.getProductDetails(input.productId) : null;
+  if (input.includeEnrichedData && !details) {
     try {
       const { fields, raw } = await fetchProductDetails(input.productId);
+      details = raw;
       const updates = {
         ...fields,
         foodPairings: fields.foodPairings.length ? fields.foodPairings : product.foodPairings,
@@ -69,6 +71,11 @@ export async function getProduct(input: GetProductInput): Promise<Product | null
 
   logger.info('Product retrieved', { productId: input.productId, found: !!product, name: product?.name });
 
-  return product;
+  if (!input.includeEnrichedData) return product;
+  return {
+    ...product,
+    imageUrl: details?.data.imageUrl,
+    productUrl: 'https://www.alko.fi/fi/tuotteet/' + encodeURIComponent(product.id),
+  };
 }
 
