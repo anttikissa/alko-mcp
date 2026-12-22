@@ -1,6 +1,43 @@
 import { expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DatabaseService } from '../../src/services/database.js';
 import { testProducts } from '../fixtures/products.js';
+
+test('opening a database refreshes search text written by older code', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'alko-search-'));
+  const path = join(dir, 'test.sqlite');
+  try {
+    const product = { ...testProducts[0], id: '500327', name: 'Ackerman Crémant de Loire' };
+    let db = new DatabaseService(path);
+    db.upsertProducts([product, testProducts[1]]);
+    db.close();
+    const raw = new DatabaseSync(path);
+    const rows = () => raw.prepare('SELECT * FROM products ORDER BY id').all();
+    const current = rows();
+    raw.prepare('UPDATE products SET search = ? WHERE id = ?').run(product.name.toLowerCase(), product.id);
+    for (let i = 0; i < 2; i++) {
+      db = new DatabaseService(path);
+      expect(db.searchProducts({ query: 'cremant' }).products).toEqual([product]);
+      expect(db.searchProducts({ query: '500327' }).products).toEqual([product]);
+      expect(rows()).toEqual(current);
+      db.close();
+    }
+    raw.close();
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test('city filter ignores accents', () => {
+  const db = new DatabaseService(':memory:');
+  db.upsertStores([{ id: '1', name: 'Jyväskylä Seppälä', city: 'JYVÄSKYLÄ' } as never]);
+  for (const city of ['Jyväskylä', 'jyvaskyla']) expect(db.listStores(city)).toHaveLength(1);
+  expect(db.listStores('Jyvas')).toHaveLength(0);
+  db.close();
+});
 
 test('catalog refresh preserves enrichment and replaces searchable text', () => {
   const db = new DatabaseService(':memory:');

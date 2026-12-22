@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config.js';
 import { matchesClientFilters } from './product-filters.js';
+import { fold, searchText } from '../utils/text.js';
 import type {
   Product,
   ProductSearchFilters,
@@ -12,15 +13,16 @@ import type {
 } from '../types/index.js';
 
 function searchable(p: Product): string {
-  return [p.name, p.producer, p.country, p.region, p.type, p.subtype, p.description, p.grapes]
-    .filter(Boolean).join(' ').toLowerCase();
+  return searchText([p.id, p.name, p.producer, p.country, p.region, p.type, p.subtype, p.description, p.grapes]
+    .filter(Boolean).join(' '));
 }
 
 /**
  * Calculate relevance score for a product against a search query.
- * Higher scores = better matches.
+ * Higher scores = better matches. The phrase and words must come from searchText().
  *
  * Scoring:
+ * - 120: Product ID
  * - 100: Exact phrase match in name
  * - 80: All words appear in name (not necessarily as phrase)
  * - 60: Exact phrase match in producer
@@ -29,27 +31,31 @@ function searchable(p: Product): string {
  * - 30: All words in any other single field
  * - 20: Words found across multiple fields (baseline match)
  */
-export function calculateRelevanceScore(product: Product, queryLower: string, queryWords: string[]): number {
-  const nameLower = (product.name || '').toLowerCase();
-  const producerLower = (product.producer || '').toLowerCase();
+export function calculateRelevanceScore(product: Product, phrase: string, queryWords: string[]): number {
+  if (product.id === phrase) {
+    return 120;
+  }
 
-  // Check exact phrase match in name (highest priority)
-  if (nameLower.includes(queryLower)) {
+  const name = searchText(product.name || '');
+  const producer = searchText(product.producer || '');
+
+  // Check exact phrase match in name
+  if (name.includes(phrase)) {
     return 100;
   }
 
   // Check all words in name
-  if (queryWords.every(word => nameLower.includes(word))) {
+  if (queryWords.every(word => name.includes(word))) {
     return 80;
   }
 
   // Check exact phrase in producer
-  if (producerLower.includes(queryLower)) {
+  if (producer.includes(phrase)) {
     return 60;
   }
 
   // Check all words in producer
-  if (queryWords.every(word => producerLower.includes(word))) {
+  if (queryWords.every(word => producer.includes(word))) {
     return 50;
   }
 
@@ -61,10 +67,10 @@ export function calculateRelevanceScore(product: Product, queryLower: string, qu
     product.subtype,
     product.description,
     product.grapes,
-  ].filter(Boolean).map(f => f!.toLowerCase());
+  ].filter(Boolean).map(f => searchText(f!));
 
   for (const field of otherFields) {
-    if (field.includes(queryLower)) {
+    if (field.includes(phrase)) {
       return 40;
     }
     if (queryWords.every(word => field.includes(word))) {
@@ -91,6 +97,22 @@ export class DatabaseService {
       CREATE TABLE IF NOT EXISTS productDetails (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS apiResponses (request TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(request, data));
     `);
+    this.refreshSearchText();
+  }
+
+  /** Rows keep the search text of the code that wrote them, so bring them up to date with searchable(). */
+  private refreshSearchText() {
+    const stale: string[][] = [];
+    for (const row of this.db.prepare('SELECT data, search, id FROM products').iterate()) {
+      const search = searchable(JSON.parse(row.data as string));
+      if (search !== row.search) stale.push([search, row.id as string, row.data as string]);
+    }
+    if (!stale.length) return;
+    // Another process may have rewritten a row since it was read.
+    const update = this.db.prepare('UPDATE products SET search = ? WHERE id = ? AND data = ?');
+    this.transaction(() => {
+      for (const row of stale) update.run(...row);
+    });
   }
 
   close() {
@@ -125,7 +147,15 @@ export class DatabaseService {
     const { sortBy = 'name', sortOrder = 'asc', limit = 20, offset = 0 } = options;
     const conditions: string[] = [];
     const params: (string | number)[] = [];
-    for (const key of ['type', 'country', 'assortment', 'beerType', 'specialGroup'] as const) {
+    for (const key of ['type', 'country', 'beerType'] as const) {
+      const wanted = filters[key];
+      if (wanted) {
+        const values = this.catalogValues(key).filter(value => fold(value) === fold(wanted));
+        conditions.push(`data ->> '$.${key}' IN (${values.map(() => '?')})`);
+        params.push(...values);
+      }
+    }
+    for (const key of ['assortment', 'specialGroup'] as const) {
       if (filters[key]) {
         conditions.push(`data ->> '$.${key}' = ?`);
         params.push(filters[key]);
@@ -149,8 +179,10 @@ export class DatabaseService {
         params.push(max);
       }
     }
-    const queryLower = filters.query?.toLowerCase() ?? '';
-    const queryWords = queryLower.split(/\s+/).filter(Boolean);
+    const phrase = searchText(filters.query ?? '');
+    const queryWords = phrase.split(' ').filter(Boolean);
+    // A query of punctuation alone matches nothing, not the whole catalog.
+    if (filters.query?.trim() && !phrase) conditions.push('0');
     for (const word of queryWords) {
       conditions.push('instr(search, ?) > 0');
       params.push(word);
@@ -166,13 +198,13 @@ export class DatabaseService {
       if (filters.productIds && !filters.productIds.has(row.id as string)) continue;
       const product: Product = JSON.parse(row.data as string);
       if (!matchesClientFilters(product, filters)) continue;
-      if (queryLower || (total >= offset && total < offset + limit)) products.push(product);
+      if (phrase || (total >= offset && total < offset + limit)) products.push(product);
       total++;
     }
-    if (queryLower) {
+    if (phrase) {
       // Sort by relevance score (highest first), then by name for stable ordering
       products = products
-        .map(p => ({ product: p, score: calculateRelevanceScore(p, queryLower, queryWords) }))
+        .map(p => ({ product: p, score: calculateRelevanceScore(p, phrase, queryWords) }))
         .sort((a, b) => {
           if (b.score !== a.score) {
             return b.score - a.score;
@@ -235,7 +267,7 @@ export class DatabaseService {
     this.db.prepare('INSERT OR IGNORE INTO apiResponses VALUES (?, ?)').run(request, JSON.stringify(data));
   }
 
-  catalogValues(field: 'type' | 'beerType') {
+  catalogValues(field: 'type' | 'beerType' | 'country') {
     return this.db.prepare(`SELECT DISTINCT data ->> '$.${field}' AS value FROM products WHERE value IS NOT NULL ORDER BY value`)
       .all().map(row => row.value as string);
   }
@@ -246,11 +278,7 @@ export class DatabaseService {
 
   listStores(city?: string, limit = 50): Store[] {
     let stores: Store[] = this.db.prepare('SELECT data FROM stores').all().map(row => JSON.parse(row.data as string));
-    // Case-insensitive city filter
-    if (city) {
-      const cityLower = city.toLowerCase();
-      stores = stores.filter((s) => s.city.toLowerCase() === cityLower);
-    }
+    if (city) stores = stores.filter(s => fold(s.city) === fold(city));
 
     // Sort alphabetically by name for consistent results
     stores.sort((a, b) => a.name.localeCompare(b.name, 'fi'));

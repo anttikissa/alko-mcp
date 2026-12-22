@@ -27,6 +27,7 @@ describe('Food Symbols', () => {
       });
 
       it('should find case-insensitive Finnish match', () => {
+        expect(findFoodSymbol('ayriaiset')?.name).toBe('Äyriäiset');
         const result = findFoodSymbol('äyriäiset');
         expect(result).not.toBeNull();
         expect(result!.name).toBe('Äyriäiset');

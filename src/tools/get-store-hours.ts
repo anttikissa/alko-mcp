@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getDatabase } from '../services/database.js';
 import { getDataSyncService, ensureData } from '../services/data-sync.js';
 import { helsinkiDate } from '../services/alko-api.js';
+import { fold } from '../utils/text.js';
 import type { Store } from '../types/index.js';
 
 /**
@@ -52,8 +53,8 @@ export async function getStoreHours(input: GetStoreHoursInput) {
       refreshError = 'Failed to refresh store data: ' + String(error);
     }
   }
-  const name = input.storeName?.toLowerCase();
-  if (name) stores = stores.filter(s => s.name.toLowerCase().includes(name));
+  const name = fold(input.storeName ?? '');
+  if (name) stores = stores.filter(s => fold(s.name).includes(name));
   const currentTime = new Date().toLocaleTimeString('en-GB', {
     timeZone: 'Europe/Helsinki', hour: '2-digit', minute: '2-digit',
   });

@@ -285,7 +285,7 @@ interface StoreAvailability {
 3. ensureData() checks if SQLite has data
 4. CacheService checks for cached results
 5. DatabaseService.searchProducts() executes:
-   - Matches query terms against the search text prepared at sync time
+   - Matches query terms against prepared search text, ignoring accents and punctuation
    - Scores and ranks by relevance
    - Returns paginated results
 6. Results cached in LRU cache

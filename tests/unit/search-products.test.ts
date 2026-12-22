@@ -283,6 +283,52 @@ describe('Product Search with Real Data', () => {
   });
 });
 
+describe('Accents, punctuation and SKUs', () => {
+  const db = new DatabaseService(':memory:');
+  const add = (id: string, name: string, extra: Partial<Product> = {}) =>
+    ({ ...realProducts[0], id, name, producer: '', country: '', region: null, type: '', subtype: null, description: null, grapes: null, ...extra }) as Product;
+  db.upsertProducts([
+    add('500327', 'Ackerman Crémant de Loire Brut Nature', { country: 'Itävalta', type: 'liköörit ja katkerot' }),
+    add('000001', 'Blossa Glögi'),
+    add('000002', 'To Øl Kærlighed'),
+    add('000003', 'Loimer Große Reserve'),
+    add('000004', 'Devaux Cœur des Bar'),
+    add('000005', 'Crudo Nero D’Avola'),
+    add('000006', 'Domaine Saint-Émilion'),
+    add('000007', 'Żubrówka Biała Łódź'),
+    add('000008', 'Mentions 500327 in the name'),
+  ]);
+  const ids = (filters: ProductSearchFilters) => db.searchProducts(filters).products.map(p => p.id);
+
+  for (const [id, ...queries] of [
+    ['500327', 'ackerman cremant de loire brut nature', 'cremant', 'crémant', 'CRE\u0301MANT', 'Crémant-de-Loire, Ackerman'],
+    ['000001', 'glögi', 'glogi', 'GLÖGI'],
+    ['000002', 'to ol', 'To Øl', 'kaerlighed', 'kærlighed'],
+    ['000003', 'grosse', 'große'],
+    ['000004', 'coeur', 'cœur'],
+    ['000005', "d'avola", 'd’avola', 'D´Avola', 'd avola'],
+    ['000006', 'saint emilion', 'Saint-Émilion', 'emilion/saint'],
+    ['000007', 'zubrowka biala lodz', 'Żubrówka Biała'],
+  ]) {
+    it(`finds ${id} with ${queries.join(' | ')}`, () => {
+      for (const query of queries) expect(ids({ query }), query).toEqual([id]);
+    });
+  }
+
+  it('ranks the product with the searched SKU first', () => {
+    expect(ids({ query: '500327' })).toEqual(['500327', '000008']);
+  });
+
+  it('matches nothing when the query is only punctuation', () => {
+    expect(ids({ query: '***' })).toEqual([]);
+  });
+
+  it('ignores case and accents in the type and country filters', () => {
+    expect(ids({ country: 'itavalta', type: 'Likoorit ja katkerot' })).toEqual(['500327']);
+    expect(ids({ country: 'Itä' })).toEqual([]);
+  });
+});
+
 describe('Large Dataset Search (Bug Regression)', () => {
   /**
    * This test specifically catches the bug where products after index 5000

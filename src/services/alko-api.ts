@@ -1,5 +1,6 @@
 import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
+import { fold } from '../utils/text.js';
 import type { Product, Store, StoreAvailability } from '../types/index.js';
 
 /**
@@ -473,11 +474,6 @@ export async function fetchProductIds(filters: ApiFilter[]): Promise<Set<string>
   return ids;
 }
 
-/** Lowercase, without accents or separators: "Côtes du Rhône" -> "cotesdurhone". */
-export function fold(text: string): string {
-  return text.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
-}
-
 /**
  * Region ids ("FRA_bourgogne") whose name part matches the given region
  * names. The search API exposes regions only as filter facets, never as a
@@ -580,7 +576,7 @@ export async function fetchProductAvailability(
   const rows = (await response.json()) as AvailabilityApiResponse[];
   const wanted = city
     ? (Array.isArray(rows) ? rows : []).filter(
-        (row) => (row.city || '').toLowerCase() === city.toLowerCase()
+        (row) => fold(row.city || '') === fold(city)
       )
     : rows;
 

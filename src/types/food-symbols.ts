@@ -1,3 +1,5 @@
+import { searchText } from '../utils/text.js';
+
 /**
  * Alko food pairing symbols
  * These map to foodSymbolId query parameters in Alko's search API
@@ -60,27 +62,27 @@ export const FOOD_SYMBOLS: FoodSymbol[] = [
  * Matches against Finnish names and English translations
  */
 export function findFoodSymbol(query: string): FoodSymbol | null {
-  const queryLower = query.toLowerCase().trim();
+  const wanted = searchText(query);
 
   // Empty query returns null
-  if (!queryLower) return null;
+  if (!wanted) return null;
 
   // First try exact Finnish match
   const exactFinnish = FOOD_SYMBOLS.find(
-    s => s.name.toLowerCase() === queryLower
+    s => searchText(s.name) === wanted
   );
   if (exactFinnish) return exactFinnish;
 
   // Try partial Finnish match
   const partialFinnish = FOOD_SYMBOLS.find(
-    s => s.name.toLowerCase().includes(queryLower) || queryLower.includes(s.name.toLowerCase())
+    s => searchText(s.name).includes(wanted) || wanted.includes(searchText(s.name))
   );
   if (partialFinnish) return partialFinnish;
 
   // Try English matches
   for (const symbol of FOOD_SYMBOLS) {
     for (const eng of symbol.englishNames) {
-      if (queryLower.includes(eng) || eng.includes(queryLower)) {
+      if (wanted.includes(eng) || eng.includes(wanted)) {
         return symbol;
       }
     }

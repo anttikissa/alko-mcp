@@ -3,6 +3,7 @@ import { getDatabase } from '../services/database.js';
 import { ensureData } from '../services/data-sync.js';
 import { logger } from '../utils/logger.js';
 import { findFoodSymbol, FOOD_SYMBOLS } from '../types/food-symbols.js';
+import { fold } from '../utils/text.js';
 import type { Product } from '../types/index.js';
 
 /**
@@ -136,7 +137,7 @@ export async function getRecommendations(input: GetRecommendationsInput): Promis
         type: types.length === 1 ? types[0] : undefined,
       }, { limit: types.length > 1 ? database.getProductCount() : input.limit });
       return {
-        recommendations: types.length > 1 ? products.filter(p => types.includes(p.type)).slice(0, input.limit) : products,
+        recommendations: types.length > 1 ? products.filter(p => types.some(t => fold(t) === fold(p.type))).slice(0, input.limit) : products,
         reasoning: `Products that pair with ${foodSymbol.name} according to Alko.`,
         foodSymbol: foodSymbol.name,
       };
@@ -209,7 +210,7 @@ export async function getRecommendations(input: GetRecommendationsInput): Promis
   // Filter by types if multiple
   let products = result.products;
   if (types.length > 1) {
-    products = products.filter((p) => types.includes(p.type));
+    products = products.filter((p) => types.some((t) => fold(t) === fold(p.type)));
   }
 
   // Score and rank products (simple scoring)

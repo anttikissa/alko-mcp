@@ -1,5 +1,5 @@
 import type { Product, ProductSearchFilters } from '../types/index.js';
-import { fold } from './alko-api.js';
+import { fold } from '../utils/text.js';
 
 /** "0,75 l" -> 0.75; null when the size is unknown. */
 export function liters(bottleSize: string): number | null {

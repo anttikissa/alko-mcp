@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BROWSER_USER_AGENT } from '../services/alko-api.js';
 import { getDatabase } from '../services/database.js';
+import { fold } from '../utils/text.js';
 
 export const searchRecipesSchema = z.object({
   query: z.string().trim().optional(),
@@ -52,6 +53,6 @@ export async function searchRecipes({ query, type, drinkType, locale, limit }: z
       prepTimeMinutes: item.preparationTime?.activeTimeToCook ?? item.preparationTime?.time,
     };
   }).filter(r => type === 'all' || r.contentType === (type === 'article' ? type : type + 'Recipe'))
-    .filter(r => !drinkType || [...r.drinkTypes, ...r.drinkCategories].some(v => v.toLowerCase().includes(drinkType.toLowerCase())));
+    .filter(r => !drinkType || [...r.drinkTypes, ...r.drinkCategories].some(v => fold(v).includes(fold(drinkType))));
   return { recipes: recipes.slice(0, limit), total: recipes.length, locale: language };
 }

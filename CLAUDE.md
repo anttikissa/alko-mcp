@@ -273,7 +273,8 @@ View logs: `tail -f /tmp/alko-mcp.log`
 
 3. **Cache immutability:** When filtering cached results, always create copies to avoid mutating the LRU cache.
 
-4. **Product search with relevance scoring:** SQLite searches text prepared at sync time. Multi-word queries match ALL words across name, producer, country, region, type, subtype, description, and grapes fields. Results are ranked by relevance:
+4. **Product search with relevance scoring:** SQLite searches text prepared by `searchText()`, which removes accents and turns punctuation into spaces. Run queries and any other local text match through the same helpers in `src/utils/text.ts`. Opening the database refreshes rows whose search text is out of date. Multi-word queries match ALL words across product ID, name, producer, country, region, type, subtype, description, and grapes fields. Results are ranked by relevance:
+   - Score 120: Product ID
    - Score 100: Exact phrase match in name (e.g., "Suomi Viina" finds product named "Suomi Viina" first)
    - Score 80: All words in name (not as phrase)
    - Score 60: Exact phrase in producer
