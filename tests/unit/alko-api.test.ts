@@ -92,10 +92,12 @@ describe('fetchAllProducts', () => {
   it('maps an API row onto a Product', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ '@odata.count': 1, value: [productRow()] }));
 
-    const [product] = await fetchAllProducts();
+    // '2198' is not in the directory: a warehouse.
+    const [product] = await fetchAllProducts(new Set(['2107', '2300']));
 
     expect(product).toMatchObject({
       id: '000841',
+      storeCount: 1,
       name: 'Courvoisier VS',
       price: 49.98,
       pricePerLiter: 71.4,
@@ -118,7 +120,7 @@ describe('fetchAllProducts', () => {
       })
     );
 
-    const [product] = await fetchAllProducts();
+    const [product] = await fetchAllProducts(new Set());
 
     expect(product.type).toBe('kuohuviinit ja samppanjat');
   });
@@ -131,7 +133,7 @@ describe('fetchAllProducts', () => {
       })
     );
 
-    const [product] = await fetchAllProducts();
+    const [product] = await fetchAllProducts(new Set());
 
     expect(product.type).toBe('punaviinit');
   });
@@ -140,7 +142,7 @@ describe('fetchAllProducts', () => {
     fetchMock.mockResolvedValue(jsonResponse({
       '@odata.count': 1, value: [productRow({ productGroupName: ['oluet'], beerStyleName: ['ipa'] })],
     }));
-    expect((await fetchAllProducts())[0].beerType).toBe('ipa');
+    expect((await fetchAllProducts(new Set()))[0].beerType).toBe('ipa');
   });
 
   it('recognises beer styles as a beer type', async () => {
@@ -148,7 +150,7 @@ describe('fetchAllProducts', () => {
       jsonResponse({ '@odata.count': 1, value: [productRow({ productGroupName: ['oluet', 'IPA'] })] })
     );
 
-    const [product] = await fetchAllProducts();
+    const [product] = await fetchAllProducts(new Set());
 
     expect(product.beerType).toBe('IPA');
   });
@@ -158,7 +160,7 @@ describe('fetchAllProducts', () => {
       jsonResponse({ '@odata.count': 1, value: [productRow({ name: 'Barolo Riserva 2018' })] })
     );
 
-    const [product] = await fetchAllProducts();
+    const [product] = await fetchAllProducts(new Set());
 
     expect(product.vintage).toBe(2018);
   });
@@ -168,7 +170,7 @@ describe('fetchAllProducts', () => {
       jsonResponse({ '@odata.count': 1, value: [productRow({ volume: null })] })
     );
 
-    const [product] = await fetchAllProducts();
+    const [product] = await fetchAllProducts(new Set());
 
     expect(product.pricePerLiter).toBe(0);
   });
@@ -181,7 +183,7 @@ describe('fetchAllProducts', () => {
       .mockResolvedValueOnce(jsonResponse({ '@odata.count': 1500, value: page(0, 1000) }))
       .mockResolvedValueOnce(jsonResponse({ '@odata.count': 1500, value: page(1000, 500) }));
 
-    const products = await fetchAllProducts();
+    const products = await fetchAllProducts(new Set());
 
     expect(products).toHaveLength(1500);
     expect(new Set(products.map((p) => p.id)).size).toBe(1500);
@@ -198,14 +200,14 @@ describe('fetchAllProducts', () => {
       .mockResolvedValueOnce(jsonResponse({ '@odata.count': 5000, value: [productRow()] }))
       .mockResolvedValue(jsonResponse({ '@odata.count': 5000, value: [] }));
 
-    await expect(fetchAllProducts()).resolves.toHaveLength(1);
+    await expect(fetchAllProducts(new Set())).resolves.toHaveLength(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('identifies itself as a browser, which the API requires', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ '@odata.count': 0, value: [] }));
 
-    await fetchAllProducts();
+    await fetchAllProducts(new Set());
 
     const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
     expect(headers['User-Agent']).toMatch(/Mozilla/);
@@ -221,7 +223,7 @@ describe('fetchAllProducts', () => {
     });
 
     // Alko serves its 404 page with a 200, so the status alone proves nothing.
-    await expect(fetchAllProducts()).rejects.toThrow(/instead of JSON/);
+    await expect(fetchAllProducts(new Set())).rejects.toThrow(/instead of JSON/);
   });
 
   it('reports an HTTP failure', async () => {
@@ -233,7 +235,7 @@ describe('fetchAllProducts', () => {
       json: async () => ({}),
     });
 
-    await expect(fetchAllProducts()).rejects.toThrow(/503/);
+    await expect(fetchAllProducts(new Set())).rejects.toThrow(/503/);
   });
 });
 

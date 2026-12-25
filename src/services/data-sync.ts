@@ -5,7 +5,7 @@ import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
 import { validateProducts } from '../utils/product-validation.js';
 import { getDatabase } from './database.js';
-import { fetchAllProducts, fetchAllStores } from './alko-api.js';
+import { fetchAllProducts, fetchAllStores, fetchProductDetails } from './alko-api.js';
 import type { SeedData, SeedProduct, SeedStore } from '../types/index.js';
 import type { Product, Store } from '../types/index.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -14,6 +14,8 @@ const SEED_DATA_PATH = path.join(__dirname, '..', '..', 'data', 'seed-data.json'
 // Track if we've already checked/loaded seed data this session
 let seedDataChecked = false;
 let seedDataLoading: Promise<void> | null = null;
+
+const SPIRIT_TYPE = /viski|konjak|brandy|rommi|vodka|viinat|liköör|katker/i;
 
 /**
  * Data synchronization service for Alko product catalog
@@ -36,7 +38,8 @@ export class DataSyncService {
 
     try {
       // Fetch the catalog from Alko's product search API
-      const products = await fetchAllProducts();
+      const shops = this.database.listStores(undefined, Infinity).filter((s) => s.outletType === 'store');
+      const products = await fetchAllProducts(new Set(shops.map((s) => s.id)));
       logger.info(`Fetched ${products.length} products`);
 
       // Validate products
@@ -76,6 +79,27 @@ export class DataSyncService {
         errors: [errorMessage],
       };
     }
+  }
+
+  /**
+   * Save Alko's details (smoke, region, sugar, gift box) for listed spirits
+   * that lack them. Slow on purpose: Alko blocks fast clients.
+   */
+  async syncSpiritDetails(pauseMs = 1500) {
+    let saved = 0;
+    for (const id of this.database.productsWithoutDetails(SPIRIT_TYPE)) {
+      try {
+        const { raw, fields } = await fetchProductDetails(id);
+        this.database.updateProduct(id, fields, raw);
+        saved++;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (/returned (403|429)/.test(message)) throw error;
+        logger.warn(`No details for ${id}, trying again on the next sync: ${message}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, pauseMs));
+    }
+    logger.info(`Saved details for ${saved} spirits`);
   }
 
   /**

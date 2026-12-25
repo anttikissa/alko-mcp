@@ -20,6 +20,7 @@ async function main() {
       productsAdded: result.productsAdded,
       productsUpdated: result.productsUpdated,
     });
+    await syncService.syncSpiritDetails();
   } else {
     logger.error('Sync failed', { errors: result.errors });
     process.exit(1);

@@ -248,6 +248,15 @@ export class DatabaseService {
     return this.get<{ data: import('./alko-api.js').ProductDetails }>('productDetails', id);
   }
 
+  /** Products of the matching types from the last completed sync that have no saved details. */
+  productsWithoutDetails(type: RegExp): string[] {
+    return this.db.prepare(`SELECT id, data ->> 'type' AS type FROM products
+      WHERE id NOT IN (SELECT id FROM productDetails) AND data ->> 'updatedAt' >= (
+        SELECT max(data ->> 'startedAt') FROM syncLogs
+        WHERE data ->> 'type' = 'product_sync' AND data ->> 'status' = 'completed')`)
+      .all().filter(row => type.test(row.type as string)).map(row => row.id as string);
+  }
+
   updateProduct(id: string, updates: Partial<Product>, details?: unknown) {
     this.transaction(() => {
       const product = this.getProduct(id);

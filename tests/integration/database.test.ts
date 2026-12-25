@@ -59,3 +59,16 @@ test('a failed batch rolls back earlier writes', () => {
   expect(db.getProductCount()).toBe(0);
   db.close();
 });
+
+test('only listed spirits without saved details wait for a details request', async () => {
+  const db = new DatabaseService(':memory:');
+  const spirit = (id: string, updatedAt: string, type = 'mallasviskit') => ({ ...testProducts[0], id, type, updatedAt });
+  const log = await db.createSyncLog('product_sync', 'test');
+  await db.completeSyncLog(log, { productsProcessed: 0, productsAdded: 0, productsUpdated: 0, errors: [] });
+  db.upsertProducts([
+    spirit('1', '2099-01-01'), spirit('2', '2099-01-01'), spirit('3', '2000-01-01'), spirit('4', '2099-01-01', 'punaviinit'),
+  ]);
+  db.updateProduct('2', { updatedAt: '2099-01-01' }, { data: {} });
+  expect(db.productsWithoutDetails(/viski/)).toEqual(['1']);
+  db.close();
+});

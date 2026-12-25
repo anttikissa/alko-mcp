@@ -134,6 +134,7 @@ export interface Product {
 
   // Assortment & Status
   assortment: string;            // Valikoima - "vakiovalikoima", "tilausvalikoima"
+  storeCount?: number;           // Stores that stocked the product at the last sync - 43
   isNew: boolean;                // Uutuus - true/false
 
   // Metadata

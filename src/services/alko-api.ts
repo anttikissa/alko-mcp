@@ -106,7 +106,7 @@ function vintage(name: string): number | null {
   return year >= 1900 && year <= new Date().getFullYear() + 1 ? year : null;
 }
 
-function toProduct(raw: AlkoApiProduct): Product {
+function toProduct(raw: AlkoApiProduct, shops: Set<string>): Product {
   const now = new Date().toISOString();
   const volume = typeof raw.volume === 'number' ? raw.volume : 0;
   const groups = raw.productGroupName;
@@ -161,6 +161,8 @@ function toProduct(raw: AlkoApiProduct): Product {
     bitternessEBU: null,
 
     assortment: firstLabel(raw.selectionTypes) ?? 'vakiovalikoima',
+    // storeId also lists warehouses, so count only the stores in the directory.
+    storeCount: raw.storeId?.filter((id) => shops.has(id)).length ?? 0,
     isNew: false,
 
     updatedAt: now,
@@ -191,8 +193,11 @@ export async function fetchProductDetails(id: string) {
     throw new Error(`Alko product details returned ${response.status} ${response.headers.get('content-type')}`);
   }
   const raw = await response.json() as { data: ProductDetails };
-  const data = raw.data;
-  if (data?.productId !== id) throw new Error(`Missing details for ${id}`);
+  if (raw.data?.productId !== id) throw new Error(`Missing details for ${id}`);
+  return { raw, fields: detailFields(raw.data) };
+}
+
+export function detailFields(data: ProductDetails) {
   const smoke = data.scales?.find(s => s.title === 'Savuisuus');
   const certificates = new Set(data.communicationCertificates?.flatMap(c => c.names.map(n => n.name)));
   if (data.characteristics?.some(c => c.type === 'vegan')) certificates.add('Vegaaneille soveltuva tuote');
@@ -200,7 +205,7 @@ export async function fetchProductDetails(id: string) {
   if (data.certificates?.cultivation) certificates.add('Viljely');
   if (data.certificates?.production) certificates.add('Tuotanto');
   if (data.certificates?.ethical) certificates.add('Työolot');
-  return { raw, fields: {
+  return {
     tasteProfile: data.adjectives?.join(', ') || null,
     usageTips: data.marketingUsage?.trim() || null,
     ingredients: data.ingredientsList?.trim() || data.ingredients?.trim() || null,
@@ -208,7 +213,7 @@ export async function fetchProductDetails(id: string) {
     certificates: [...certificates],
     smokiness: smoke?.value ?? null,
     smokinessLabel: smoke?.label ?? null,
-  } };
+  };
 }
 
 /** A filter clause the search API understands. */
@@ -249,26 +254,27 @@ async function search(
 async function fetchPage(
   skip: number,
   top: number,
-  filters?: ApiFilter[]
+  shops: Set<string>
 ): Promise<{ products: Product[]; total: number }> {
-  const { rows, total } = await search({ top, skip, seed: PAGE_SEED, ...(filters ? { filters } : {}) });
-  return { products: rows.map(toProduct), total };
+  const { rows, total } = await search({ top, skip, seed: PAGE_SEED });
+  return { products: rows.map((row) => toProduct(row, shops)), total };
 }
 
 /**
- * Fetch the full Alko catalog, one page at a time.
+ * Fetch the full Alko catalog, one page at a time. `shops` holds the ids of
+ * the real stores, for the store counts.
  */
-export async function fetchAllProducts(): Promise<Product[]> {
+export async function fetchAllProducts(shops: Set<string>): Promise<Product[]> {
   logger.info('Fetching product catalog from Alko API');
 
-  const first = await fetchPage(0, PAGE_SIZE);
+  const first = await fetchPage(0, PAGE_SIZE, shops);
   const total = first.total;
   const products = [...first.products];
 
   logger.info(`Catalog reports ${total} products; fetched ${products.length}`);
 
   while (products.length < total) {
-    const page = await fetchPage(products.length, PAGE_SIZE);
+    const page = await fetchPage(products.length, PAGE_SIZE, shops);
     if (page.products.length === 0) {
       logger.warn(`API returned an empty page at skip=${products.length}; stopping early`);
       break;
